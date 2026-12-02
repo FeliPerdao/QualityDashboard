@@ -20,3 +20,6 @@ Pespunte desalineado
 
 [CUERO]
 Arrugas panel principal
+
+[OTROS]
+Otros

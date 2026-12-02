@@ -28,3 +28,6 @@ Costura de la chute
 Arrugas panel principal
 Velcro
 Costura saltada en el cerrado de la tapa
+
+[OTROS]
+Otros

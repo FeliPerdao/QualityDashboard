@@ -1,7 +1,5 @@
 # Un defecto por línea. [Título] = sección. Las líneas con # se ignoran.
 [CARA B]
-Bagueta faltante
-Bagueta invertida / mal posicionada
 Bidín faltante
 Bidín invertido / mal posicionado
 Desplazamiento de piquetes
@@ -10,16 +8,13 @@ Falta de sello
 
 [CARA A]
 Pliegues
-Banderita Italia
 Tela quebrada
 
-[S-DESIGN]
-Hilo sin cortar en el troquel de apoya cabeza
+[PESPUNTE]
+Pespunte Faltante
+Pespunte Salteado
+Pespunte con puntada chica/largo
+Pespunte desalineado
 
 [CUERO]
-Bandera Airbag
-Costura de la chute
-Pespunte
 Arrugas panel principal
-Velcro
-Costura saltada en el cerrado de la tapa

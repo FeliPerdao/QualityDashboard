@@ -13,13 +13,18 @@ Pliegues
 Banderita Italia
 Tela quebrada
 
+[PESPUNTE]
+Pespunte Faltante
+Pespunte Salteado
+Pespunte con puntada chica/largo
+Pespunte desalineado
+
 [S-DESIGN]
 Hilo sin cortar en el troquel de apoya cabeza
 
 [CUERO]
 Bandera Airbag
 Costura de la chute
-Pespunte
 Arrugas panel principal
 Velcro
 Costura saltada en el cerrado de la tapa

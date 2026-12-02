@@ -23,3 +23,6 @@ Pespunte desalineado
 [CUERO]
 Arrugas panel principal
 Costura saltada en el cerrado de la alfombra
+
+[OTROS]
+Otros

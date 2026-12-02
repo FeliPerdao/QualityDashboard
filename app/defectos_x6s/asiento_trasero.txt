@@ -3,6 +3,7 @@
 Bidín faltante
 Bidín invertido / mal posicionado
 Desplazamiento de piquetes
+Toma de costura
 Hilo sin cortar
 Falta de sello
 

@@ -10,16 +10,16 @@ Falta de sello
 
 [CARA A]
 Pliegues
-Banderita Italia
+Bandera ISOFIX
+Etiqueta ISOFIX
 Tela quebrada
 
-[S-DESIGN]
-Hilo sin cortar en el troquel de apoya cabeza
+[PESPUNTE]
+Pespunte Faltante
+Pespunte Salteado
+Pespunte con puntada chica/largo
+Pespunte desalineado
 
 [CUERO]
-Bandera Airbag
-Costura de la chute
-Pespunte
 Arrugas panel principal
-Velcro
-Costura saltada en el cerrado de la tapa
+Costura saltada en el cerrado de la alfombra

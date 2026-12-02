@@ -1,7 +1,5 @@
 # Un defecto por línea. [Título] = sección. Las líneas con # se ignoran.
 [CARA B]
-Bagueta faltante
-Bagueta invertida / mal posicionada
 Bidín faltante
 Bidín invertido / mal posicionado
 Desplazamiento de piquetes

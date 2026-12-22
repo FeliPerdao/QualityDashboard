@@ -23,7 +23,8 @@
                 </div>
             </div>
             <a href="/x6s" class="btn btn-sm btn-info me-2">Proyecto X6S</a>
-              <a href="/p21" class="btn btn-sm btn-info me-2">Proyecto P21</a>
+            <a href="/kp1/estado" class="btn btn-sm btn-success me-2">Ver estados KP1</a>
+            <a href="/" class="btn btn-sm btn-outline-primary me-2">Portada</a>
         </nav>
 
         <div class="container-fluid">
@@ -299,6 +300,38 @@
                 </div>
             </div>
         </div>
+
+          <!-- Registro manual independiente de los indicadores IPPM -->
+  <section class="container-fluid mt-3 mb-4" aria-labelledby="estado-titulo">
+    <div class="card shadow-sm">
+      <div class="card-header fw-bold" id="estado-titulo">Estado de fundas KP1 · Carga manual</div>
+      <div class="card-body">
+        <div class="alert alert-info py-2" id="islaEstadoAviso">Seleccioná una isla en el panel de registro de arriba.</div>
+        <form id="formEstadoFundas">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="estadoLiberadas">Fundas liberadas hoy</label>
+              <input class="form-control" type="number" id="estadoLiberadas" min="0" max="2147483647" step="1" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="estadoPendientes">Fundas pendientes de inspeccionar</label>
+              <input class="form-control" type="number" id="estadoPendientes" min="0" max="2147483647" step="1" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="estadoRetrabajo">Fundas en retrabajo</label>
+              <input class="form-control" type="number" id="estadoRetrabajo" min="0" max="2147483647" step="1" required>
+            </div>
+          </div>
+          <div class="mt-3">
+            <label for="estadoComentario" class="form-label">Comentarios / hecho notable (opcional)</label>
+            <textarea id="estadoComentario" class="form-control" rows="3" maxlength="1000" placeholder="Describí alguna observación relevante..."></textarea>
+          </div>
+          <button class="btn btn-success mt-3" type="submit" id="enviarEstado">Enviar</button>
+          <div id="mensajeEstado" class="mt-2" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+    </div>
+  </section>
 
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
         <script>
@@ -686,5 +719,32 @@
             cargarCatalogos().then(cargarDashboard);
             setInterval(cargarDashboard, 30000);
         </script>
-    </body>
+    <script>
+(() => {
+  const panelKP1=document.getElementById('panelCarga');
+  const campo=id=>document.getElementById(id);
+  function mostrarIsla(){
+    const seleccion=panelKP1.querySelector('input[name="isla"]:checked');
+    campo('islaEstadoAviso').textContent=seleccion?'Isla seleccionada: '+seleccion.nextElementSibling.textContent:'Seleccioná una isla en el panel de registro de arriba.';
+  }
+  panelKP1.addEventListener('change',e=>{if(e.target.name==='isla')mostrarIsla();});
+  campo('formEstadoFundas').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const seleccion=panelKP1.querySelector('input[name="isla"]:checked');
+    const msg=campo('mensajeEstado');
+    if(!seleccion){msg.textContent='Primero seleccioná una isla.';return;}
+    const ids=['estadoLiberadas','estadoPendientes','estadoRetrabajo'];
+    const valores=ids.map(id=>Number(campo(id).value));
+    if(!e.currentTarget.reportValidity()||valores.some(n=>!Number.isSafeInteger(n)||n<0||n>2147483647)){msg.textContent='Ingresá cantidades enteras válidas.';return;}
+    const boton=campo('enviarEstado');boton.disabled=true;msg.textContent='Guardando...';
+    try{
+      const r=await fetch('/kp1/api/estado-fundas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({isla_id:Number(seleccion.value),liberadas_hoy:valores[0],pendientes_inspeccion:valores[1],en_retrabajo:valores[2],comentario:campo('estadoComentario').value.trim()})});
+      if(r.status===401){location.href='/login';return;}
+      if(!r.ok) throw new Error((await r.json()).detail||'Error al guardar');
+      e.currentTarget.reset();msg.textContent='Estado KP1 guardado con fecha y hora para '+seleccion.nextElementSibling.textContent+'.';
+    }catch(err){msg.textContent=err.message;}finally{boton.disabled=false;}
+  });
+})();
+</script>
+</body>
 </html>

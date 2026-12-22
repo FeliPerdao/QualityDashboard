@@ -38,12 +38,36 @@ function renderGrafico() {
     return {...o, registro, porcentaje: registro && o.cantidad ? 100*registro.liberadas_hoy/o.cantidad : null};
   }).filter(o=>o.porcentaje !== null).sort((a,b)=>b.porcentaje-a.porcentaje);
   grafico?.destroy();
+  const porcentajes=filas.map(o=>o.porcentaje);
+  const maximo=Math.max(100,...porcentajes);
+  const etiquetasPlugin={
+    id:'etiquetasExtremo',
+    afterDatasetsDraw(chart){
+      const {ctx,scales:{x,y}}=chart;
+      ctx.save();ctx.fillStyle='#212529';ctx.font='bold 12px Arial';ctx.textAlign='left';ctx.textBaseline='middle';
+      filas.forEach((o,i)=>{
+        const xFinal=x.getPixelForValue(Math.max(100,o.porcentaje));
+        const yCentro=y.getPixelForValue(i);
+        const cantidad=o.registro.liberadas_hoy.toLocaleString('es-AR');
+        const porcentaje=o.porcentaje.toLocaleString('es-AR',{maximumFractionDigits:1});
+        ctx.fillText(cantidad+' ('+porcentaje+' %)',xFinal+7,yCentro);
+      });
+      ctx.restore();
+    }
+  };
   grafico=new Chart($('graficoObjetivos'),{
     type:'bar',
-    data:{labels:filas.map(o=>o.isla),datasets:[{label:'% del objetivo',data:filas.map(o=>Number(o.porcentaje.toFixed(1))),backgroundColor:filas.map(o=>o.porcentaje>=100?'#198754':o.porcentaje>=80?'#ffc107':'#dc3545')}]},
-    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.parsed.x.toLocaleString('es-AR',{maximumFractionDigits:1})+' %'}}},scales:{x:{beginAtZero:true,title:{display:true,text:'Cumplimiento (%)'}}}}
+    data:{labels:filas.map(o=>o.isla),datasets:[
+      {label:'Realizado',data:porcentajes.map(v=>Math.min(v,100)),backgroundColor:'#198754',stack:'objetivo'},
+      {label:'Pendiente',data:porcentajes.map(v=>Math.max(0,100-v)),backgroundColor:'#dc3545',stack:'objetivo'},
+      {label:'Excedente',data:porcentajes.map(v=>Math.max(0,v-100)),backgroundColor:'#0dcaf0',stack:'objetivo'}
+    ]},
+    plugins:[etiquetasPlugin],
+    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',layout:{padding:{right:125}},
+      plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.parsed.x.toLocaleString('es-AR',{maximumFractionDigits:1})+' %'}}},
+      scales:{x:{stacked:true,beginAtZero:true,suggestedMax:maximo+15,title:{display:true,text:'Cumplimiento (%)'}},y:{stacked:true}}}
   });
-  $('notaGrafico').textContent=filas.length ? 'Mejor arriba, menor cumplimiento abajo. Las islas sin objetivo o sin registro en el período no aparecen.' : 'Ingresá objetivos y registrá fundas liberadas para visualizar el cumplimiento.';
+  $('notaGrafico').textContent=filas.length ? 'Verde: realizado hasta 100 %. Rojo: pendiente hasta 100 %. Celeste: excedente. Mejor arriba, menor cumplimiento abajo. Las islas sin objetivo o sin registro en el período no aparecen.' : 'Ingresá objetivos y registrá fundas liberadas para visualizar el cumplimiento.';
 }
 async function guardarObjetivo(islaId, campo, boton) {
   const n=Number(campo.value);

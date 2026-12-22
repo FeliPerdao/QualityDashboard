@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import (
+    text,
     Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Table,
     UniqueConstraint, and_, case, cast, func, select,
 )
@@ -56,12 +57,14 @@ class P21Registro(Base):
 class P21EstadoFundas(Base):
     __tablename__ = "p21_estado_fundas"
     id: Mapped[int] = mapped_column(primary_key=True)
+    isla_id: Mapped[int | None] = mapped_column(ForeignKey("islas.id"), nullable=True)
     liberadas_hoy: Mapped[int] = mapped_column(Integer, nullable=False)
     pendientes_inspeccion: Mapped[int] = mapped_column(Integer, nullable=False)
     en_retrabajo: Mapped[int] = mapped_column(Integer, nullable=False)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora, nullable=False, index=True)
 
 class EstadoFundasIn(BaseModel):
+    isla_id: int
     liberadas_hoy: int
     pendientes_inspeccion: int
     en_retrabajo: int
@@ -110,6 +113,10 @@ def sincronizar_isla(s: Session, isla: Isla):
 
 
 def sincronizar_todo():
+    # Migracion compatible con una tabla creada antes de agregar la isla.
+    with SessionLocal() as s:
+        s.execute(text("ALTER TABLE p21_estado_fundas ADD COLUMN IF NOT EXISTS isla_id INTEGER REFERENCES islas(id)"))
+        s.commit()
     with SessionLocal() as s:
         for isla in s.scalars(select(Isla)):
             sincronizar_isla(s, isla)
@@ -159,7 +166,11 @@ def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
     cantidades = (datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo)
     if any(n < 0 or n > 2147483647 for n in cantidades):
         raise HTTPException(400, "Las cantidades deben ser enteros entre 0 y 2147483647")
+    isla = db.get(Isla, datos.isla_id)
+    if not isla or not isla.activa:
+        raise HTTPException(400, "Seleccioná una isla válida")
     registro = P21EstadoFundas(
+        isla_id=datos.isla_id,
         liberadas_hoy=datos.liberadas_hoy,
         pendientes_inspeccion=datos.pendientes_inspeccion,
         en_retrabajo=datos.en_retrabajo,
@@ -188,6 +199,7 @@ def consultar_estado_fundas(desde: date | None = None, hasta: date | None = None
     registros = db.scalars(consulta.order_by(P21EstadoFundas.creado_en.desc(), P21EstadoFundas.id.desc()).limit(1000)).all()
     return [{
         "id": r.id,
+        "isla": db.get(Isla, r.isla_id).nombre if r.isla_id and db.get(Isla, r.isla_id) else "Sin isla (registro anterior)",
         "creado_en": r.creado_en.isoformat(),
         "liberadas_hoy": r.liberadas_hoy,
         "pendientes_inspeccion": r.pendientes_inspeccion,

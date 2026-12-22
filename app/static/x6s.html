@@ -99,6 +99,7 @@
     <div class="card shadow-sm">
       <div class="card-header fw-bold" id="estado-titulo">Estado de fundas X6S · Carga manual</div>
       <div class="card-body">
+        <div class="alert alert-info py-2" id="islaEstadoAviso">Seleccioná una isla en el panel de registro de arriba.</div>
         <form id="formEstadoFundas">
           <div class="row g-3">
             <div class="col-md-4">
@@ -364,11 +365,23 @@ $("salir").onclick = async () => {
 $("flotante").onclick = abrirFlotante;
 if (!("documentPictureInPicture" in window)) $("flotante").hidden = true;
 
+  function actualizarIslaEstado() {
+    const seleccion = panel.querySelector('input[name="isla"]:checked');
+    document.getElementById("islaEstadoAviso").textContent = seleccion
+      ? "Isla seleccionada: " + seleccion.nextElementSibling.textContent
+      : "Seleccioná una isla en el panel de registro de arriba.";
+  }
+  panel.addEventListener("change", e => { if (e.target.name === "isla") actualizarIslaEstado(); });
   document.getElementById("formEstadoFundas").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     const boton = document.getElementById("enviarEstado");
     const mensaje = document.getElementById("mensajeEstado");
+    const islaSeleccionada = panel.querySelector('input[name="isla"]:checked');
+    if (!islaSeleccionada) {
+      mensaje.textContent = "Primero seleccioná la isla en el panel de registro.";
+      return;
+    }
     const campos = ["estadoLiberadas", "estadoPendientes", "estadoRetrabajo"]
       .map(id => document.getElementById(id));
     const valores = campos.map(c => Number(c.value));
@@ -383,6 +396,7 @@ if (!("documentPictureInPicture" in window)) $("flotante").hidden = true;
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          isla_id: Number(islaSeleccionada.value),
           liberadas_hoy: valores[0],
           pendientes_inspeccion: valores[1],
           en_retrabajo: valores[2],
@@ -393,7 +407,7 @@ if (!("documentPictureInPicture" in window)) $("flotante").hidden = true;
         return;
       }
       form.reset();
-      mensaje.textContent = "Registro guardado correctamente con fecha y hora.";
+      mensaje.textContent = "Registro guardado para " + islaSeleccionada.nextElementSibling.textContent + " con fecha y hora.";
     } catch (error) {
       mensaje.textContent = "Error de conexión. No se pudo confirmar el guardado.";
     } finally {

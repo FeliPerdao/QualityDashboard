@@ -2,7 +2,7 @@ import os
 import secrets
 from datetime import date
 from pathlib import Path
-from . import desafio, x6s, p21, kp1_estado
+from . import desafio, x6s, p21, kp1_estado, dashboard_dia
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -399,3 +399,5 @@ app.include_router(p21.publico)
 app.include_router(p21.api)
 app.include_router(kp1_estado.publico)
 app.include_router(kp1_estado.api)
+app.include_router(dashboard_dia.publico)
+app.include_router(dashboard_dia.api)

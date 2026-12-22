@@ -1,0 +1,70 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard del día · Calidad</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><style>body{background:#f5f7fb}.card{border:0;border-radius:12px}.grafico{height:300px;position:relative}.small-note{font-size:.82rem}</style></head><body>
+<nav class="navbar navbar-dark bg-dark"><div class="container-fluid"><span class="navbar-brand fw-bold">Quality Dashboard · Resumen del día</span><a href="/" class="btn btn-outline-light btn-sm">← Portada</a></div></nav>
+<main class="container-fluid py-3"><div class="card shadow-sm mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-end"><div><label class="form-label" for="fecha">Día a consultar</label><input class="form-control" type="date" id="fecha"></div><button id="consultar" class="btn btn-primary" type="button">Consultar</button><span id="estado" class="text-muted small" role="status" aria-live="polite"></span></div></div>
+<p class="text-muted small-note">Izquierda: cumplimiento del objetivo con el último estado manual del día. Derecha: cantidad de defectos registrados durante el día, apilados por modo de falla. El orden de las islas es el mismo en ambos gráficos.</p>
+<div id="proyectos"></div></main>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+  const $=id=>document.getElementById(id);
+  const graficos=[];
+  const paleta=['#4361ee','#f72585','#ff9f1c','#8338ec','#2a9d8f','#e63946','#457b9d','#8ac926','#6a4c93','#fb5607','#3a86ff','#bc6c25'];
+  const colorModo=new Map();
+  const fmt=n=>Number(n).toLocaleString('es-AR',{maximumFractionDigits:1});
+  function color(nombre){if(!colorModo.has(nombre)) colorModo.set(nombre,paleta[colorModo.size%paleta.length]);return colorModo.get(nombre);}
+  const partes=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+  const fechaLocal=`${partes.year}-${partes.month}-${partes.day}`;
+  $('fecha').value=fechaLocal;
+  function etiquetaPlugin(filas){return {id:'etiquetasEstado',afterDatasetsDraw(chart){
+    const {ctx,scales:{x,y}}=chart;
+    ctx.save();ctx.fillStyle='#212529';ctx.font='bold 12px Arial';ctx.textAlign='left';ctx.textBaseline='middle';
+    filas.forEach((r,i)=>{if(r.porcentaje===null)return;
+      const texto=fmt(r.liberadas)+' ('+fmt(r.porcentaje)+' %)';
+      ctx.fillText(texto,x.getPixelForValue(Math.max(100,r.porcentaje))+7,y.getPixelForValue(i));
+    });ctx.restore();
+  }};}
+  function graficarEstado(canvas,filas){
+    const porcentajes=filas.map(r=>r.porcentaje);
+    const maximo=Math.max(100,...porcentajes.filter(v=>v!==null));
+    return new Chart(canvas,{type:'bar',data:{labels:filas.map(r=>r.isla),datasets:[
+      {label:'Realizado',data:porcentajes.map(v=>v===null?null:Math.min(100,v)),backgroundColor:'#198754',stack:'avance'},
+      {label:'Pendiente',data:porcentajes.map(v=>v===null?null:Math.max(0,100-v)),backgroundColor:'#dc3545',stack:'avance'},
+      {label:'Excedente',data:porcentajes.map(v=>v===null?null:Math.max(0,v-100)),backgroundColor:'#0dcaf0',stack:'avance'}
+    ]},plugins:[etiquetaPlugin(filas)],options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',layout:{padding:{right:125}},plugins:{legend:{position:'bottom'}},scales:{x:{stacked:true,beginAtZero:true,suggestedMax:maximo+15,title:{display:true,text:'Cumplimiento (%)'}},y:{stacked:true}}}});
+  }
+  function graficarDefectos(canvas,filas){
+    const modos=[...new Set(filas.flatMap(r=>Object.keys(r.defectos)))].sort((a,b)=>{
+      const ta=filas.reduce((s,r)=>s+(r.defectos[a]||0),0),tb=filas.reduce((s,r)=>s+(r.defectos[b]||0),0);
+      return tb-ta||a.localeCompare(b);
+    });
+    const conjuntos=modos.map(m=>({label:m,data:filas.map(r=>r.defectos[m]||0),backgroundColor:color(m),stack:'fallas'}));
+    return new Chart(canvas,{type:'bar',data:{labels:filas.map(r=>r.isla),datasets:conjuntos},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:11}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmt(c.parsed.x)}}},scales:{x:{stacked:true,beginAtZero:true,ticks:{precision:0},title:{display:true,text:'Cantidad de defectos'}},y:{stacked:true}}}});
+  }
+  async function cargar(){
+    if(!$('fecha').value){$('estado').textContent='Elegí una fecha.';return;}
+    $('consultar').disabled=true;$('estado').textContent='Cargando...';
+    try{
+      const resp=await fetch('/api/dashboard-dia?fecha='+encodeURIComponent($('fecha').value));
+      if(resp.status===401){location.href='/login';return;}
+      if(!resp.ok)throw new Error('No se pudo consultar el día seleccionado.');
+      const data=await resp.json();
+      graficos.forEach(g=>g.destroy());graficos.length=0;
+      const cont=$('proyectos');cont.replaceChildren();
+      data.proyectos.forEach(proy=>{
+        const card=document.createElement('section');card.className='card shadow-sm mb-4';
+        const header=document.createElement('div');header.className='card-header fw-bold fs-5';header.textContent=proy.proyecto;
+        const body=document.createElement('div');body.className='card-body';
+        const row=document.createElement('div');row.className='row g-4';
+        const crearCol=titulo=>{const col=document.createElement('div');col.className='col-lg-6';const h=document.createElement('h3');h.className='h6 fw-semibold';h.textContent=titulo;const area=document.createElement('div');area.className='grafico';const canvas=document.createElement('canvas');area.append(canvas);col.append(h,area);row.append(col);return canvas;};
+        const c1=crearCol('Cumplimiento del objetivo por isla');
+        const c2=crearCol('Defectos por isla y modo de falla');
+        body.append(row);card.append(header,body);cont.append(card);
+        graficos.push(graficarEstado(c1,proy.islas));graficos.push(graficarDefectos(c2,proy.islas));
+      });
+      $('estado').textContent='Día consultado: '+data.fecha.split('-').reverse().join('/');
+    }catch(e){$('estado').textContent=e.message;}finally{$('consultar').disabled=false;}
+  }
+  $('consultar').addEventListener('click',cargar);
+  cargar();
+})();
+</script></body></html>

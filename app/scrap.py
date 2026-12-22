@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import Column, Date, DateTime, Integer, BigInteger, String, UniqueConstraint, select
+from sqlalchemy import Column, Date, DateTime, Integer, BigInteger, String, UniqueConstraint, select, delete
 from sqlalchemy.orm import Session
 from .database import Base, get_db
 
@@ -126,3 +126,38 @@ def guardar_meta(entrada: MetaEntrada, db: Session = Depends(get_db)):
         db.add(ScrapMeta(mes=entrada.mes, centavos=valor))
     db.commit()
     return {'meta_mes': valor}
+
+
+@publico.get('/scrap/registros')
+def pagina_registros():
+    return FileResponse(Path(__file__).parent / 'static' / 'scrap_registros.html')
+
+@api.get('/registros')
+def listar_registros(db: Session = Depends(get_db)):
+    """One summary per recorded day, with all nonzero concepts and four totals."""
+    filas = db.scalars(select(ScrapValor).order_by(ScrapValor.dia.desc(), ScrapValor.categoria, ScrapValor.concepto)).all()
+    agrupados = {}
+    for fila in filas:
+        clave = fila.dia.isoformat()
+        grupo = agrupados.setdefault(clave, {
+            'dia': clave,
+            'totales': {categoria: 0 for categoria in CATALOGO},
+            'detalle': {categoria: [] for categoria in CATALOGO},
+            'actualizado_en': None,
+        })
+        if fila.categoria not in CATALOGO:
+            continue
+        grupo['totales'][fila.categoria] += fila.centavos
+        grupo['detalle'][fila.categoria].append({'concepto': fila.concepto, 'centavos': fila.centavos})
+        if grupo['actualizado_en'] is None or fila.actualizado_en.isoformat() > grupo['actualizado_en']:
+            grupo['actualizado_en'] = fila.actualizado_en.isoformat()
+    return {'registros': list(agrupados.values())}
+
+@api.delete('/registros/{dia}')
+def borrar_dia(dia: date, db: Session = Depends(get_db)):
+    """Delete only scrap classifications for the specified day; leave targets and other projects intact."""
+    resultado = db.execute(delete(ScrapValor).where(ScrapValor.dia == dia))
+    db.commit()
+    if not resultado.rowcount:
+        raise HTTPException(404, 'No hay registros de scrap para esa fecha.')
+    return {'dia': dia.isoformat(), 'eliminados': resultado.rowcount}

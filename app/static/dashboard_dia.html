@@ -1,15 +1,15 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard del día · Calidad</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><style>body{background:#f5f7fb}.card{border:0;border-radius:12px}.grafico{height:300px;position:relative}.small-note{font-size:.82rem}</style></head><body>
 <nav class="navbar navbar-dark bg-dark"><div class="container-fluid"><span class="navbar-brand fw-bold">Quality Dashboard · Resumen del día</span><a href="/" class="btn btn-outline-light btn-sm">← Portada</a></div></nav>
-<main class="container-fluid py-3"><div class="card shadow-sm mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-end"><div><label class="form-label" for="fecha">Día a consultar</label><input class="form-control" type="date" id="fecha"></div><button id="consultar" class="btn btn-primary" type="button">Consultar</button><span id="estado" class="text-muted small" role="status" aria-live="polite"></span></div></div>
+<main class="container-fluid py-3"><div class="card shadow-sm mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-end"><div><label class="form-label" for="fecha">Día a consultar</label><input class="form-control" type="date" id="fecha"></div><button id="imprimirDashboard" type="button" class="btn btn-outline-dark" disabled>🖨 Imprimir A4</button><button id="consultar" class="btn btn-primary" type="button">Consultar</button><span id="estado" class="text-muted small" role="status" aria-live="polite"></span></div></div>
 <p class="text-muted small-note">Izquierda: cumplimiento del objetivo con el último estado manual del día. Derecha: cantidad de defectos registrados durante el día, apilados por modo de falla. El orden de las islas es el mismo en ambos gráficos.</p>
 <div id="proyectos"></div>
-<section class="card shadow-sm my-4"><div class="card-header d-flex justify-content-between align-items-center"><strong class="fs-5">SCRAP · Indicador 4</strong><a class="btn btn-warning btn-sm" href="/scrap">Editar scrap del día</a></div><div class="card-body"><div id="scrapAviso" class="text-muted small mb-2" aria-live="polite"></div><h3 class="h5">SCRAP diario</h3><div id="scrapDiaCharts" class="row g-3"></div><h3 class="h5 mt-4">SCRAP mensual</h3><div id="scrapMesCharts" class="row g-3"></div></div></section>
+
 </main>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
 (() => {
   const $=id=>document.getElementById(id);
-  const graficos=[];
+  const graficos=[]; let cargado=false;
   const paleta=['#4361ee','#f72585','#ff9f1c','#8338ec','#2a9d8f','#e63946','#457b9d','#8ac926','#6a4c93','#fb5607','#3a86ff','#bc6c25'];
   const colorModo=new Map();
   const fmt=n=>Number(n).toLocaleString('es-AR',{maximumFractionDigits:1});
@@ -46,7 +46,7 @@
   }
   async function cargar(){
     if(!$('fecha').value){$('estado').textContent='Elegí una fecha.';return;}
-    $('consultar').disabled=true;$('estado').textContent='Cargando...';
+    $('imprimirDashboard').disabled=true;cargado=false;$('consultar').disabled=true;$('estado').textContent='Cargando...';
     try{
       const resp=await fetch('/api/dashboard-dia?fecha='+encodeURIComponent($('fecha').value));
       if(resp.status===401){location.href='/login';return;}
@@ -65,10 +65,32 @@
         body.append(row);card.append(header,body);cont.append(card);
         graficos.push(graficarEstado(c1,proy.islas));graficos.push(graficarDefectos(c2,proy.islas));
       });
-      $('estado').textContent='Día consultado: '+data.fecha.split('-').reverse().join('/');
+      cargado=true;$('imprimirDashboard').disabled=false;$('estado').textContent='Día consultado: '+data.fecha.split('-').reverse().join('/');
     }catch(e){$('estado').textContent=e.message;}finally{$('consultar').disabled=false;}
   }
+
+  function imprimirDashboard(){
+    if(!cargado || graficos.length!==6){$('estado').textContent='Consultá un día antes de imprimir.';return;}
+    const w=window.open('','_blank');if(!w){$('estado').textContent='Permití ventanas emergentes para imprimir.';return;}
+    const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fecha=$('fecha').value.split('-').reverse().join('/');
+    const cards=Array.from($('proyectos').querySelectorAll('section.card'));
+    const paginas=cards.map((card,i)=>{
+      const proyecto=card.querySelector('.card-header')?.textContent||`Proyecto ${i+1}`;
+      const imgs=Array.from(card.querySelectorAll('canvas')).map((canvas,j)=>{
+        try{return `<div class="graf"><h3>${j===0?'Cumplimiento del objetivo por isla':'Defectos por isla y modo de falla'}</h3><img src="${canvas.toDataURL('image/png')}" alt="Gráfico ${j+1}"></div>`;}
+        catch(e){return `<p>Gráfico no disponible.</p>`;}
+      }).join('');
+      return `<section class="pagina"><header><div class="marca">QUALITY DASHBOARD · PRODUCCIÓN</div><h1>${esc(proyecto)}</h1><p>Fecha: ${esc(fecha)} · KP1 / X6S / P21 · Resumen por isla</p></header>${imgs}<footer>Fuente: registros del dashboard de producción · ${esc(fecha)}</footer></section>`;
+    }).join('');
+    const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Producción ${esc(fecha)}</title><style>
+    @page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#162b43;background:white}.pagina{break-after:page;page-break-after:always}.pagina:last-child{break-after:auto;page-break-after:auto}header{border-bottom:2px solid #24537b;margin-bottom:10mm;padding-bottom:5mm}.marca{font-size:10px;font-weight:700;letter-spacing:1.4px;color:#53728d}h1{font-size:22px;margin:3mm 0}p{font-size:11px;margin:0;color:#586b7c}.graf{break-inside:avoid;margin-bottom:9mm;border:1px solid #dbe3ea;border-radius:6px;padding:3mm;text-align:center}.graf h3{font-size:12px;margin:0 0 3mm}.graf img{display:block;width:100%;height:auto;max-height:99mm;object-fit:contain}footer{font-size:9px;color:#64748b;text-align:right}.accion{padding:10px 15px;margin:10px;border:0;background:#24537b;color:white;border-radius:5px}@media print{.accion{display:none}} </style></head><body><button class="accion" onclick="window.print()">Imprimir / Guardar PDF</button>${paginas}</body></html>`;
+    w.document.open();w.document.write(html);w.document.close();w.focus();
+    Promise.all(Array.from(w.document.images).map(img=>img.complete?Promise.resolve():new Promise(done=>{img.onload=done;img.onerror=done;}))).then(()=>{if(!w.closed)w.print();});
+  }
+  $('imprimirDashboard').addEventListener('click',imprimirDashboard);
+
   $('consultar').addEventListener('click',cargar);
   cargar();
 })();
-</script><script src="/static/scrap_resumen.js"></script></body></html>
+</script></body></html>

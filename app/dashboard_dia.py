@@ -64,7 +64,9 @@ def datos(request: Request, fecha: date | None = None, db: Session = Depends(get
             porcentaje = round(liberadas * 100 / objetivo, 2) if estado and objetivo else None
             filas.append({
                 "isla_id": isla.id, "isla": isla.nombre,
-                "liberadas": liberadas, "objetivo": objetivo, "porcentaje": porcentaje,
+                "liberadas": liberadas, "pendientes_inspeccion": estado.pendientes_inspeccion if estado else None,
+                "en_retrabajo": estado.en_retrabajo if estado else None,
+                "objetivo": objetivo, "porcentaje": porcentaje,
                 "fecha_estado": estado.creado_en.isoformat() if estado else None,
                 "defectos": por_isla.get(isla.id, {}),
             })

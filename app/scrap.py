@@ -35,6 +35,12 @@ class ScrapMeta(Base):
     mes = Column(Date, nullable=False, unique=True)
     centavos = Column(BigInteger, nullable=False, default=0)
 
+class ScrapMetaDiaria(Base):
+    __tablename__ = 'scrap_metas_diarias'
+    id = Column(Integer, primary_key=True)
+    mes = Column(Date, nullable=False, unique=True)
+    centavos = Column(BigInteger, nullable=False, default=0)
+
 class Entrada(BaseModel):
     dia: date
     valores: dict[str, dict[str, str]]
@@ -85,8 +91,9 @@ def resumen(db, dia):
         acumulado += sum(por_dia[fecha]['proyecto'].values())
         diario.append({'dia': n, 'total': sum(por_dia[fecha]['proyecto'].values()), 'acumulado': acumulado})
     meta = db.scalar(select(ScrapMeta).where(ScrapMeta.mes == inicio))
+    meta_diaria = db.scalar(select(ScrapMetaDiaria).where(ScrapMetaDiaria.mes == inicio))
     return {'dia': dia.isoformat(), 'valores': datos_dia(db, dia), 'mes': mes, 'serie': diario,
-            'meta_mes': meta.centavos if meta else 0, 'catalogo': CATALOGO}
+            'meta_mes': meta.centavos if meta else 0, 'meta_dia': meta_diaria.centavos if meta_diaria else 0, 'catalogo': CATALOGO}
 
 @publico.get('/scrap')
 def pagina():
@@ -127,6 +134,19 @@ def guardar_meta(entrada: MetaEntrada, db: Session = Depends(get_db)):
     db.commit()
     return {'meta_mes': valor}
 
+
+@api.put('/meta-diaria')
+def guardar_meta_diaria(entrada: MetaEntrada, db: Session = Depends(get_db)):
+    if entrada.mes.day != 1:
+        raise HTTPException(422, 'El mes debe comenzar el día 1.')
+    valor = centavos(entrada.monto)
+    fila = db.scalar(select(ScrapMetaDiaria).where(ScrapMetaDiaria.mes == entrada.mes))
+    if fila:
+        fila.centavos = valor
+    else:
+        db.add(ScrapMetaDiaria(mes=entrada.mes, centavos=valor))
+    db.commit()
+    return {'meta_dia': valor}
 
 @publico.get('/scrap/registros')
 def pagina_registros():

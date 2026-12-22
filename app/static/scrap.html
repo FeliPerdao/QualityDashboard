@@ -1,10 +1,10 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SCRAP | Quality Dashboard</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><style>body{background:#f4f6fa}.card{border:0;border-radius:14px}.chart{height:300px;position:relative}.chart.line{height:360px}.amount{max-width:180px;text-align:right}.tot{font-weight:700}.section-title{font-size:1.1rem}.card-header{background:#f9fafc}.status{min-height:1.4rem}</style></head><body>
 <nav class="navbar navbar-dark bg-dark"><div class="container-fluid"><a class="navbar-brand" href="/">Quality Dashboard · SCRAP</a><div class="d-flex gap-2"><a class="btn btn-warning btn-sm" href="/scrap/registros">Ver registros / Borrar</a><a class="btn btn-outline-light btn-sm" href="/dashboard-dia">Dashboard general</a><a class="btn btn-outline-light btn-sm" href="/">Portada</a></div></div></nav>
-<main class="container-fluid py-4"><div class="card shadow-sm mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-end"><div><label for="dia" class="form-label">Día</label><input id="dia" type="date" class="form-control"></div><button id="consultar" type="button" class="btn btn-outline-primary">Consultar</button><button id="guardar" type="button" class="btn btn-primary">Guardar cambios del día</button><div class="ms-auto text-end"><div class="text-muted small">SCRAP del día (por proyecto)</div><div id="totalDia" class="fs-3 fw-bold">$ 0,00</div></div></div><div id="estado" class="px-3 pb-3 status small" role="status" aria-live="polite"></div></div>
+<main class="container-fluid py-4"><div class="card shadow-sm mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-end"><div><label for="dia" class="form-label">Día</label><input id="dia" type="date" class="form-control"></div><button id="consultar" type="button" class="btn btn-outline-primary">Consultar</button><button id="guardar" type="button" class="btn btn-primary">Guardar cambios del día</button><div class="ms-auto text-end"><div class="text-muted small">SCRAP del día (por proyecto)</div><div id="totalDia" class="fs-3 fw-bold">$ 0,00</div><div id="indicadorDia" class="badge bg-secondary fs-6">Sin target diario</div></div></div><div id="estado" class="px-3 pb-3 status small" role="status" aria-live="polite"></div></div>
 <div class="card shadow-sm mb-3"><div class="card-body"><h2 class="h5">Carga masiva desde Excel o texto</h2><p class="text-muted small">Pegá el bloque completo con PROYECTO, CAUSA, MOTIVO y SECTOR. $- se interpreta como cero. Primero se completa el formulario para revisar; después guardás normalmente.</p><label for="pegarScrap" class="form-label">Datos para importar</label><textarea id="pegarScrap" class="form-control" rows="7" placeholder="PROYECTO&#10;KP1&#10;$197.562&#10;P21&#10;$99.963&#10;..."></textarea><div class="d-flex flex-wrap gap-2 align-items-center mt-2"><button id="aplicarPegado" type="button" class="btn btn-success">Interpretar y completar campos</button><button id="limpiarPegado" type="button" class="btn btn-outline-secondary">Limpiar texto</button><span id="resultadoPegado" class="small" role="status" aria-live="polite"></span></div></div></div>
 <div class="row g-3" id="formularios"></div><div class="card shadow-sm my-3"><div class="card-body"><div id="comparacion" class="small"></div><div class="text-muted small">Los cuatro totales representan distintas clasificaciones del mismo scrap. No se suman entre sí. Los importes se guardan con dos decimales.</div></div></div>
 <h2 class="h4 mt-4">SCRAP diario</h2><div id="graficosDia" class="row g-3"></div>
-<div class="d-flex flex-wrap gap-3 align-items-end mt-4 mb-3"><h2 class="h4 me-auto mb-0">SCRAP acumulado del mes</h2><div><label for="meta" class="form-label">Target mensual ($)</label><input id="meta" type="number" min="0" step="0.01" class="form-control" value="0"></div><button id="guardarMeta" class="btn btn-outline-primary" type="button">Guardar target</button></div>
+<div class="d-flex flex-wrap gap-3 align-items-end mt-4 mb-3"><h2 class="h4 me-auto mb-0">SCRAP acumulado del mes</h2><div><label for="meta" class="form-label">Target mensual ($)</label><input id="meta" type="text" inputmode="decimal" class="form-control" value="0"></div><div><label for="metaDia" class="form-label">Target diario ($), aplicado a todo el mes</label><input id="metaDia" type="text" inputmode="decimal" class="form-control" placeholder="Ej.: 150.000,00"><div class="form-text">Un mismo valor para todos los días del mes.</div></div><button id="guardarMetaDia" class="btn btn-outline-success" type="button">Guardar target diario</button><button id="guardarMeta" class="btn btn-outline-primary" type="button">Guardar target</button></div>
 <div id="graficosMes" class="row g-3"></div></main><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script><script>
 (()=>{'use strict';const $=id=>document.getElementById(id),money=c=>(c/100).toLocaleString('es-AR',{style:'currency',currency:'ARS'}),decimal=c=>(c/100).toFixed(2).replace('.',',');let datos=null,dirty=false;const graficos=[];
 function parseMonto(texto){
@@ -15,14 +15,80 @@ function parseMonto(texto){
 }
 const hoy=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));$('dia').value=`${hoy.year}-${hoy.month}-${hoy.day}`;
 function limpiar(){graficos.splice(0).forEach(c=>c.destroy());}
+// Ajuste controlado: diferencia total estrictamente menor que $100.
+// Se usa el menor total como referencia para corregir SOLO restando.
+function ajustarTotales(){
+ if(!datos)return {ok:false,mensaje:'Sin datos cargados.'};
+ const categorias=['proyecto','causa','motivo','sector'],grupos={},sumas={};
+ for(const cat of categorias){
+  grupos[cat]=[];let suma=0;
+  for(const [idx,nombre] of datos.catalogo[cat].entries()){
+   const input=document.querySelector(`[data-cat="${cat}"][data-idx="${idx}"]`);
+   const monto=parseMonto(input.value);
+   if(monto===null)return {ok:false,mensaje:'Hay un importe inválido en '+cat+': '+nombre};
+   const centavos=Math.round(monto*100);grupos[cat].push({input,nombre,centavos});suma+=centavos;
+  }
+  sumas[cat]=suma;
+ }
+ const menor=Math.min(...Object.values(sumas)),mayor=Math.max(...Object.values(sumas));
+ if(mayor===menor)return {ok:true,cambios:[],mensaje:'Los cuatro totales ya coinciden.'};
+ if(mayor-menor>=10000)return {ok:false,mensaje:'Diferencia de '+money(mayor-menor)+' (100 pesos o más): no se ajustó automáticamente. Revisá los importes.'};
+ const cambios=[];
+ for(const cat of categorias){
+  const resta=sumas[cat]-menor;if(!resta)continue;
+  const elegido=grupos[cat].reduce((a,b)=>b.centavos>a.centavos?b:a);
+  if(elegido.centavos<resta)return {ok:false,mensaje:'No se puede restar la diferencia sin generar un valor negativo.'};
+  cambios.push({cat,nombre:elegido.nombre,resta,nuevo:elegido.centavos-resta,input:elegido.input});
+ }
+ for(const c of cambios)c.input.value=(c.nuevo/100).toFixed(2).replace('.',',');
+ if(cambios.length){dirty=true;totales();}
+ return {ok:true,cambios,mensaje:'Ajuste automático: '+cambios.map(c=>c.cat+' / '+c.nombre+' − '+money(c.resta)).join('; ')+'. Todos los totales ahora coinciden.'};
+}
 function totales(){if(!datos)return;let sums={};let invalido=false;for(const [cat,items] of Object.entries(datos.catalogo)){let total=0;for(const item of items){const inp=document.querySelector(`[data-cat="${cat}"][data-idx="${items.indexOf(item)}"]`);const v=parseMonto(inp.value);if(v===null)invalido=true;else total+=Math.round(v*100);}sums[cat]=total;$('total-'+cat).textContent=money(total);} $('totalDia').textContent=money(sums.proyecto);const igual=Object.values(sums).every(v=>Math.abs(v-sums.proyecto)<=1);$('comparacion').textContent=invalido?'⚠ Hay un importe con formato inválido. Usá 1.234,56.':igual?'✓ Los totales de las cuatro clasificaciones coinciden.':'⚠ Los totales no coinciden. Revisá proyecto, causa, motivo y sector antes de guardar.';$('comparacion').className=(!igual||invalido)?'small text-danger':'small text-success';}
 function dibujarFormulario(){const root=$('formularios');root.replaceChildren();for(const [cat,items] of Object.entries(datos.catalogo)){const col=document.createElement('div');col.className=cat==='motivo'?'col-xl-6':'col-xl-3 col-md-6';const card=document.createElement('section');card.className='card shadow-sm h-100';const head=document.createElement('div');head.className='card-header fw-bold text-uppercase';head.textContent=cat;const body=document.createElement('div');body.className='card-body';for(const [i,item] of items.entries()){const row=document.createElement('div');row.className='d-flex align-items-center justify-content-between gap-2 mb-2';const label=document.createElement('label');label.className='small flex-grow-1';const id=`v-${cat}-${i}`;label.htmlFor=id;label.textContent=item;const input=document.createElement('input');input.id=id;input.type='text';input.inputMode='decimal';input.placeholder='0,00';input.className='form-control form-control-sm amount';input.dataset.cat=cat;input.dataset.idx=i;input.value=decimal(datos.valores[cat][item]);input.addEventListener('input',()=>{dirty=true;totales();$('estado').textContent='Cambios sin guardar.';});row.append(label,input);body.append(row);}const total=document.createElement('div');total.className='border-top pt-2 d-flex justify-content-between tot';total.innerHTML=`<span>Total</span><span id="total-${cat}"></span>`;body.append(total);card.append(head,body);col.append(card);root.append(col);}totales();}
 function cardGrafico(dest,title,type,labels,values,colors){const col=document.createElement('div');col.className=type==='line'?'col-12':'col-lg-4';const card=document.createElement('section');card.className='card shadow-sm h-100';const body=document.createElement('div');body.className='card-body';const h=document.createElement('h3');h.className='h6 text-center';h.textContent=title;const area=document.createElement('div');area.className='chart'+(type==='line'?' line':'');const canvas=document.createElement('canvas');area.append(canvas);body.append(h,area);card.append(body);col.append(card);$(dest).append(col);const chart=new Chart(canvas,{type:type==='line'?'line':'doughnut',data:{labels,datasets:[{label:'Scrap ($)',data:values.map(v=>v/100),backgroundColor:type==='line'?'#3569c9':colors,borderColor:type==='line'?'#3569c9':'#fff',borderWidth:2,fill:false,tension:.15}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:type!=='line',position:'bottom',labels:{boxWidth:12}},tooltip:{callbacks:{label:c=>`${c.label||''}: ${money(Math.round(typeof c.parsed==='number'?c.parsed*100:c.parsed.y*100))}`}}},scales:type==='line'?{y:{beginAtZero:true,ticks:{callback:v=>money(v*100)}},x:{title:{display:true,text:'Día del mes'}}}:{}}});graficos.push(chart);return chart;}
-function render(){limpiar();$('graficosDia').replaceChildren();$('graficosMes').replaceChildren();const palette=['#4472c4','#ed7d31','#00ad63','#ffc000','#9e9e9e','#e53935','#7952b3','#21a7b7'];const pie=(dest,title,items,top=0)=>{let lista=Object.entries(items).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);if(top&&lista.length>top){const otros=lista.slice(top).reduce((s,[,v])=>s+v,0);lista=[...lista.slice(0,top),['Otros',otros]];}cardGrafico(dest,title,'pie',lista.map(x=>x[0]),lista.map(x=>x[1]),palette);};pie('graficosDia','Scrap por proyecto · día',datos.valores.proyecto);pie('graficosDia','Top 5 motivos · día',datos.valores.motivo,5);pie('graficosDia','Scrap por sector · día',datos.valores.sector);
-const serie=datos.serie;const chart=cardGrafico('graficosMes','SCRAP acumulado · mes','line',serie.map(x=>x.dia),serie.map(x=>x.acumulado),palette);chart.data.datasets.push({label:'Target mensual',data:serie.map(()=>datos.meta_mes/100),borderColor:'#e53935',backgroundColor:'#e53935',pointRadius:0,borderWidth:2});chart.options.plugins.legend.display=true;chart.update();pie('graficosMes','Scrap por proyecto · mes',datos.mes.proyecto);pie('graficosMes','Top 5 motivos · mes',datos.mes.motivo,5);pie('graficosMes','Scrap por sector · mes',datos.mes.sector);}
-async function cargar(){if(dirty&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;try{const r=await fetch('/api/scrap?dia='+encodeURIComponent($('dia').value));if(!r.ok)throw Error('No se pudieron consultar los datos.');datos=await r.json();dirty=false;dibujarFormulario();$('meta').value=decimal(datos.meta_mes);render();$('estado').textContent='Datos cargados para '+$('dia').value;}catch(e){$('estado').textContent=e.message;}}
-$('consultar').addEventListener('click',cargar);$('guardar').addEventListener('click',async()=>{if(!datos)return;const valores={};for(const [cat,items] of Object.entries(datos.catalogo)){valores[cat]={};for(const [i,item] of items.entries()){const v=document.querySelector(`[data-cat="${cat}"][data-idx="${i}"]`).value;if(parseMonto(v)===null){$('estado').textContent='Usá punto para miles y coma para decimales (ej.: 1.234,56).';return;}valores[cat][item]=parseMonto(v).toFixed(2);}}try{const r=await fetch('/api/scrap',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({dia:$('dia').value,valores})});if(!r.ok)throw Error('No se pudo guardar.');datos=await r.json();dirty=false;dibujarFormulario();render();$('estado').textContent='✓ Scrap del día guardado correctamente.';}catch(e){$('estado').textContent=e.message;}});
-$('guardarMeta').addEventListener('click',async()=>{if(!datos)return;const v=$('meta').value;if(!/^\d+(\.\d{1,2})?$/.test(v)){$('estado').textContent='Target inválido.';return;}const r=await fetch('/api/scrap/meta',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({mes:$('dia').value.slice(0,7)+'-01',monto:v})});if(r.ok){datos.meta_mes=Math.round(Number(v)*100);render();$('estado').textContent='Target mensual guardado.';}else $('estado').textContent='No se pudo guardar el target.';});
+function indicadorDiario(){
+ if(!datos)return;
+ const total=Object.values(datos.valores.proyecto).reduce((a,b)=>a+b,0),meta=datos.meta_dia||0;
+ const el=$('indicadorDia');
+ if(meta<=0){el.className='badge bg-secondary fs-6';el.textContent='Sin target diario configurado';return;}
+ const porcentaje=(total/meta*100).toLocaleString('es-AR',{maximumFractionDigits:1});
+ const bien=total<=meta;el.className='badge fs-6 '+(bien?'bg-success':'bg-danger');
+ el.textContent=(bien?'VERDE · Dentro del objetivo':'ROJO · Excede el objetivo')+' · '+porcentaje+'% del target '+money(meta);
+}
+function graficoDiarioMes(serie,meta){
+ const col=document.createElement('div');col.className='col-12';
+ const card=document.createElement('section');card.className='card shadow-sm';
+ const body=document.createElement('div');body.className='card-body';
+ const title=document.createElement('h3');title.className='h6 text-center';title.textContent='SCRAP día a día · columnas + líneas';
+ const area=document.createElement('div');area.className='chart line';const canvas=document.createElement('canvas');area.append(canvas);body.append(title,area);card.append(body);col.append(card);$('graficosMes').prepend(col);
+ const dias=serie.map(x=>x.dia),totales=serie.map(x=>x.total/100),objetivo=meta/100;
+ const graf=new Chart(canvas,{type:'bar',data:{labels:dias,datasets:[
+ {type:'bar',label:'Dentro del target diario',data:totales.map(v=>meta>0?Math.min(v,objetivo):0),backgroundColor:'#16a34a',stack:'scrap',order:2},
+ {type:'bar',label:'Excedente diario',data:totales.map(v=>meta>0?Math.max(0,v-objetivo):v),backgroundColor:'#dc2626',stack:'scrap',order:2},
+ {type:'line',label:'Target diario',data:dias.map(()=>meta>0?objetivo:null),borderColor:'#d97706',borderDash:[6,4],borderWidth:2,pointRadius:0,order:1},
+ {type:'line',label:'Scrap diario',data:totales,borderColor:'#2563eb',backgroundColor:'#2563eb',borderWidth:2,pointRadius:2,tension:.15,order:0}
+ ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>c.dataset.label+': '+money(Math.round(c.parsed.y*100))}}},scales:{x:{stacked:true,title:{display:true,text:'Día del mes'}},y:{stacked:false,beginAtZero:true,ticks:{callback:v=>money(v*100)}}}}});graficos.push(graf);
+}
+function render(){indicadorDiario();limpiar();$('graficosDia').replaceChildren();$('graficosMes').replaceChildren();const palette=['#4472c4','#ed7d31','#00ad63','#ffc000','#9e9e9e','#e53935','#7952b3','#21a7b7'];const pie=(dest,title,items,top=0)=>{let lista=Object.entries(items).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);if(top&&lista.length>top){const otros=lista.slice(top).reduce((s,[,v])=>s+v,0);lista=[...lista.slice(0,top),['Otros',otros]];}cardGrafico(dest,title,'pie',lista.map(x=>x[0]),lista.map(x=>x[1]),palette);};pie('graficosDia','Scrap por proyecto · día',datos.valores.proyecto);pie('graficosDia','Top 5 motivos · día',datos.valores.motivo,5);pie('graficosDia','Scrap por sector · día',datos.valores.sector);
+const serie=datos.serie;graficoDiarioMes(serie,datos.meta_dia||0);const chart=cardGrafico('graficosMes','SCRAP acumulado · mes','line',serie.map(x=>x.dia),serie.map(x=>x.acumulado),palette);chart.data.datasets.push({label:'Target mensual',data:serie.map(()=>datos.meta_mes/100),borderColor:'#e53935',backgroundColor:'#e53935',pointRadius:0,borderWidth:2});chart.options.plugins.legend.display=true;chart.update();pie('graficosMes','Scrap por proyecto · mes',datos.mes.proyecto);pie('graficosMes','Top 5 motivos · mes',datos.mes.motivo,5);pie('graficosMes','Scrap por sector · mes',datos.mes.sector);}
+async function cargar(){if(dirty&&!confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;try{const r=await fetch('/api/scrap?dia='+encodeURIComponent($('dia').value));if(!r.ok)throw Error('No se pudieron consultar los datos.');datos=await r.json();dirty=false;dibujarFormulario();$('meta').value=decimal(datos.meta_mes);$('metaDia').value=decimal(datos.meta_dia||0);render();$('estado').textContent='Datos cargados para '+$('dia').value;}catch(e){$('estado').textContent=e.message;}}
+$('consultar').addEventListener('click',cargar);$('guardar').addEventListener('click',async()=>{if(!datos)return;const ajuste=ajustarTotales();if(!ajuste.ok){$('estado').textContent=ajuste.mensaje;return;}const valores={};for(const [cat,items] of Object.entries(datos.catalogo)){valores[cat]={};for(const [i,item] of items.entries()){const v=document.querySelector(`[data-cat="${cat}"][data-idx="${i}"]`).value;if(parseMonto(v)===null){$('estado').textContent='Usá punto para miles y coma para decimales (ej.: 1.234,56).';return;}valores[cat][item]=parseMonto(v).toFixed(2);}}try{const r=await fetch('/api/scrap',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({dia:$('dia').value,valores})});if(!r.ok)throw Error('No se pudo guardar.');datos=await r.json();dirty=false;dibujarFormulario();render();$('estado').textContent='✓ Scrap del día guardado correctamente. '+(ajuste.cambios.length?ajuste.mensaje:'');}catch(e){$('estado').textContent=e.message;}});
+async function guardarTarget(tipo){
+ if(!datos)return;
+ const diario=tipo==='diaria',input=$(diario?'metaDia':'meta'),valor=parseMonto(input.value);
+ if(valor===null){$('estado').textContent='Target inválido. Usá 1.234,56 o 1234,56.';return;}
+ if(dirty&&!confirm('Hay cambios de SCRAP sin guardar. El target se guardará por separado. ¿Continuar?'))return;
+ try{
+  const r=await fetch(diario?'/api/scrap/meta-diaria':'/api/scrap/meta',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({mes:$('dia').value.slice(0,7)+'-01',monto:valor.toFixed(2)})});
+  if(!r.ok)throw Error('No se pudo guardar el target.');
+  if(diario)datos.meta_dia=Math.round(valor*100);else datos.meta_mes=Math.round(valor*100);
+  input.value=decimal(Math.round(valor*100));render();$('estado').textContent=diario?'Target diario guardado para todos los días del mes.':'Target mensual guardado.';
+ }catch(e){$('estado').textContent=e.message;}
+}
+$('guardarMeta').addEventListener('click',()=>guardarTarget('mensual'));
+$('guardarMetaDia').addEventListener('click',()=>guardarTarget('diaria'));
+
 // Importador: solo modifica los campos visibles; nunca escribe en la base sin Guardar.
 function normalizarPegado(t){return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();}
 function leerImportePegado(t){const x=String(t).replace(/[\u00a0\u202f\s]/g,'').replace(/^\$/,'');if(x==='-'||x==='')return 0;return parseMonto(x);}
@@ -67,8 +133,8 @@ $('aplicarPegado').addEventListener('click',()=>{
   const cats=['proyecto','causa','motivo','sector'];
   for(const c of cats){for(const [idx,v] of Object.entries(res.resultados[c])){const inp=document.querySelector(`[data-cat="${c}"][data-idx="${idx}"]`);inp.value=v.toFixed(2).replace('.',',');}}
   dirty=true;totales();
-  const iguales=cats.every(c=>Math.abs(res.sumas[c]-res.sumas.proyecto)<=1);
-  const msg='Campos completados, todavía SIN guardar. '+(iguales?'Los cuatro totales coinciden.':'ATENCIÓN: los totales no coinciden. Revisalos.');
+  const ajuste=ajustarTotales();const iguales=ajuste.ok;
+  const msg='Campos completados, todavía SIN guardar. '+ajuste.mensaje;
   $('resultadoPegado').textContent=msg;$('resultadoPegado').className='small '+(iguales?'text-success':'text-danger');$('estado').textContent=msg;
  }catch(e){$('resultadoPegado').textContent=e.message;$('resultadoPegado').className='small text-danger';}
 });

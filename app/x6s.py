@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -168,6 +168,31 @@ def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(registro)
     return {"id": registro.id, "creado_en": registro.creado_en.isoformat()}
+
+@publico.get("/x6s/estado")
+def pagina_estado(request: Request):
+    if not request.session.get("auth"):
+        return RedirectResponse("/login")
+    return FileResponse(BASE_DIR / "static" / "estado_x6s.html")
+
+@api.get("/estado-fundas")
+def consultar_estado_fundas(desde: date | None = None, hasta: date | None = None,
+                          db: Session = Depends(get_db)):
+    if desde and hasta and desde > hasta:
+        raise HTTPException(400, "Rango de fechas inválido")
+    consulta = select(X6SEstadoFundas)
+    if desde:
+        consulta = consulta.where(X6SEstadoFundas.creado_en >= datetime.combine(desde, datetime.min.time()))
+    if hasta:
+        consulta = consulta.where(X6SEstadoFundas.creado_en < datetime.combine(hasta + timedelta(days=1), datetime.min.time()))
+    registros = db.scalars(consulta.order_by(X6SEstadoFundas.creado_en.desc(), X6SEstadoFundas.id.desc()).limit(1000)).all()
+    return [{
+        "id": r.id,
+        "creado_en": r.creado_en.isoformat(),
+        "liberadas_hoy": r.liberadas_hoy,
+        "pendientes_inspeccion": r.pendientes_inspeccion,
+        "en_retrabajo": r.en_retrabajo,
+    } for r in registros]
 
 @api.get("/islas")
 def listar_islas(db: Session = Depends(get_db)):

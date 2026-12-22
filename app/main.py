@@ -149,8 +149,14 @@ def logout(request: Request):
 def inicio(request: Request):
     if not request.session.get("auth"):
         return RedirectResponse("/login")
-    return FileResponse(BASE_DIR / "static" / "index.html")
+    return FileResponse(BASE_DIR / "static" / "portada.html")
 
+
+@app.get("/kp1")
+def pagina_kp1(request: Request):
+    if not request.session.get("auth"):
+        return RedirectResponse("/login")
+    return FileResponse(BASE_DIR / "static" / "index.html")
 
 @app.get("/health")
 def health():

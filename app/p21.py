@@ -61,10 +61,12 @@ class P21EstadoFundas(Base):
     liberadas_hoy: Mapped[int] = mapped_column(Integer, nullable=False)
     pendientes_inspeccion: Mapped[int] = mapped_column(Integer, nullable=False)
     en_retrabajo: Mapped[int] = mapped_column(Integer, nullable=False)
+    comentario: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora, nullable=False, index=True)
 
 class EstadoFundasIn(BaseModel):
     isla_id: int
+    comentario: str | None = None
     liberadas_hoy: int
     pendientes_inspeccion: int
     en_retrabajo: int
@@ -116,6 +118,7 @@ def sincronizar_todo():
     # Migracion compatible con una tabla creada antes de agregar la isla.
     with SessionLocal() as s:
         s.execute(text("ALTER TABLE p21_estado_fundas ADD COLUMN IF NOT EXISTS isla_id INTEGER REFERENCES islas(id)"))
+        s.execute(text("ALTER TABLE p21_estado_fundas ADD COLUMN IF NOT EXISTS comentario VARCHAR(1000)"))
         s.commit()
     with SessionLocal() as s:
         for isla in s.scalars(select(Isla)):
@@ -169,8 +172,12 @@ def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
     isla = db.get(Isla, datos.isla_id)
     if not isla or not isla.activa:
         raise HTTPException(400, "Seleccioná una isla válida")
+    comentario = (datos.comentario or "").strip()
+    if len(comentario) > 1000:
+        raise HTTPException(400, "El comentario no puede superar 1000 caracteres")
     registro = P21EstadoFundas(
         isla_id=datos.isla_id,
+        comentario=comentario or None,
         liberadas_hoy=datos.liberadas_hoy,
         pendientes_inspeccion=datos.pendientes_inspeccion,
         en_retrabajo=datos.en_retrabajo,
@@ -201,10 +208,20 @@ def consultar_estado_fundas(desde: date | None = None, hasta: date | None = None
         "id": r.id,
         "isla": db.get(Isla, r.isla_id).nombre if r.isla_id and db.get(Isla, r.isla_id) else "Sin isla (registro anterior)",
         "creado_en": r.creado_en.isoformat(),
+        "comentario": r.comentario or "",
         "liberadas_hoy": r.liberadas_hoy,
         "pendientes_inspeccion": r.pendientes_inspeccion,
         "en_retrabajo": r.en_retrabajo,
     } for r in registros]
+
+@api.delete("/estado-fundas/{registro_id}")
+def borrar_estado_fundas(registro_id: int, db: Session = Depends(get_db)):
+    registro = db.get(P21EstadoFundas, registro_id)
+    if registro is None:
+        raise HTTPException(404, "Registro no encontrado")
+    db.delete(registro)
+    db.commit()
+    return {"borrado": registro_id}
 
 @api.get("/islas")
 def listar_islas(db: Session = Depends(get_db)):

@@ -11,7 +11,7 @@
 <button class="btn btn-primary" type="submit">Consultar</button><button class="btn btn-outline-secondary" type="button" id="todos">Ver todos</button>
 </form></div></div>
 <div class="card shadow-sm"><div class="card-header d-flex justify-content-between align-items-center"><strong>Registros enviados</strong><span class="text-muted small" id="cantidad"></span></div>
-<div class="table-responsive"><table class="table table-striped table-hover mb-0"><thead><tr><th>Fecha y hora</th><th>Isla / funda</th><th class="text-end">Fundas liberadas hoy</th><th class="text-end">Pendientes de inspeccionar</th><th class="text-end">En retrabajo</th></tr></thead><tbody id="filas"><tr><td colspan="5">Cargando...</td></tr></tbody></table></div></div>
+<div class="table-responsive"><table class="table table-striped table-hover mb-0"><thead><tr><th>Fecha y hora</th><th>Isla / funda</th><th class="text-end">Fundas liberadas hoy</th><th class="text-end">Pendientes de inspeccionar</th><th class="text-end">En retrabajo</th><th>Comentarios</th><th>Acción</th></tr></thead><tbody id="filas"><tr><td colspan="7">Cargando...</td></tr></tbody></table></div></div>
 <div id="mensaje" role="status" aria-live="polite" class="mt-2 text-muted small"></div>
 </main><script>
 const $ = id => document.getElementById(id);
@@ -32,7 +32,23 @@ async function cargar() {
     if (!registros.length) { const tr=tbody.insertRow(); const td=tr.insertCell(); td.colSpan=4; td.textContent='No hay registros para el período seleccionado.'; }
     for (const r of registros) {
       const tr=tbody.insertRow();
-      [fechaHora(r.creado_en),r.isla,r.liberadas_hoy,r.pendientes_inspeccion,r.en_retrabajo].forEach((v,i)=>{ const td=tr.insertCell(); td.textContent=v; if(i > 1) td.className='text-end'; });
+      [fechaHora(r.creado_en),r.isla,r.liberadas_hoy,r.pendientes_inspeccion,r.en_retrabajo,r.comentario || ''].forEach((v,i)=>{ const td=tr.insertCell(); td.textContent=v; if(i > 1 && i < 5) td.className='text-end'; if(i === 5) td.style.whiteSpace='pre-wrap'; });
+      const accion=tr.insertCell();
+      const boton=document.createElement('button');
+      boton.type='button'; boton.className='btn btn-sm btn-outline-danger'; boton.textContent='Borrar';
+      boton.setAttribute('aria-label','Borrar registro '+r.id+' de '+r.isla);
+      boton.addEventListener('click',async()=>{
+        if(!confirm('¿Borrar definitivamente el registro de '+r.isla+' del '+fechaHora(r.creado_en)+'?')) return;
+        boton.disabled=true;
+        try {
+          const resp=await fetch('/x6s/api/estado-fundas/'+r.id,{method:'DELETE'});
+          if(resp.status===401){location.href='/login';return;}
+          if(!resp.ok) throw new Error('No se pudo borrar el registro.');
+          await cargar();
+          $('mensaje').textContent='Registro borrado correctamente.';
+        } catch(error){$('mensaje').textContent=error.message;boton.disabled=false;}
+      });
+      accion.appendChild(boton);
     }
     if (registros.length === 1000) $('mensaje').textContent='Se muestran los 1000 registros más recientes del período. Acotá las fechas para consultar registros anteriores.';
   } catch(e) { $('mensaje').textContent=e.message; $('filas').replaceChildren(); $('cantidad').textContent=''; }

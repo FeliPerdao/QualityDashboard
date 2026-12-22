@@ -2,7 +2,7 @@ import os
 import secrets
 from datetime import date
 from pathlib import Path
-from . import desafio, x6s
+from . import desafio, x6s, p21
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -64,6 +64,7 @@ with SessionLocal() as s:
     sincronizar_defectos(s)
     
 x6s.sincronizar_todo()
+p21.sincronizar_todo()
 
 # Sin /docs ni /openapi.json públicos
 app = FastAPI(title="Quality Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
@@ -388,3 +389,5 @@ app.include_router(desafio.publico)
 app.include_router(desafio.privado, dependencies=[Depends(requiere_login)])
 app.include_router(x6s.publico)
 app.include_router(x6s.api)
+app.include_router(p21.publico)
+app.include_router(p21.api)

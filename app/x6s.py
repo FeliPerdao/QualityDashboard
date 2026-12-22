@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -52,6 +52,19 @@ class X6SRegistro(Base):
     creado_en: Mapped["DateTime"] = mapped_column(DateTime, default=ahora, index=True)
     defectos: Mapped[list[X6SDefecto]] = relationship(secondary=x6s_registro_defectos)
 
+
+class X6SEstadoFundas(Base):
+    __tablename__ = "x6s_estado_fundas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    liberadas_hoy: Mapped[int] = mapped_column(Integer, nullable=False)
+    pendientes_inspeccion: Mapped[int] = mapped_column(Integer, nullable=False)
+    en_retrabajo: Mapped[int] = mapped_column(Integer, nullable=False)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora, nullable=False, index=True)
+
+class EstadoFundasIn(BaseModel):
+    liberadas_hoy: int
+    pendientes_inspeccion: int
+    en_retrabajo: int
 
 class RegistroIn(BaseModel):
     isla_id: int
@@ -140,6 +153,21 @@ def pagina(request: Request):
         return RedirectResponse("/login")
     return FileResponse(BASE_DIR / "static" / "x6s.html")
 
+
+@api.post("/estado-fundas", status_code=201)
+def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
+    cantidades = (datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo)
+    if any(n < 0 or n > 2147483647 for n in cantidades):
+        raise HTTPException(400, "Las cantidades deben ser enteros entre 0 y 2147483647")
+    registro = X6SEstadoFundas(
+        liberadas_hoy=datos.liberadas_hoy,
+        pendientes_inspeccion=datos.pendientes_inspeccion,
+        en_retrabajo=datos.en_retrabajo,
+    )
+    db.add(registro)
+    db.commit()
+    db.refresh(registro)
+    return {"id": registro.id, "creado_en": registro.creado_en.isoformat()}
 
 @api.get("/islas")
 def listar_islas(db: Session = Depends(get_db)):

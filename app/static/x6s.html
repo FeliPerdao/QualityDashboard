@@ -93,6 +93,32 @@
   </div>
 </div>
 
+  <!-- Registro manual independiente de los indicadores IPPM -->
+  <section class="container-fluid mt-3 mb-4" aria-labelledby="estado-titulo">
+    <div class="card shadow-sm">
+      <div class="card-header fw-bold" id="estado-titulo">Estado de fundas X6S · Carga manual</div>
+      <div class="card-body">
+        <form id="formEstadoFundas">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label" for="estadoLiberadas">Fundas liberadas hoy</label>
+              <input class="form-control" type="number" id="estadoLiberadas" min="0" max="2147483647" step="1" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="estadoPendientes">Fundas pendientes de inspeccionar</label>
+              <input class="form-control" type="number" id="estadoPendientes" min="0" max="2147483647" step="1" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="estadoRetrabajo">Fundas en retrabajo</label>
+              <input class="form-control" type="number" id="estadoRetrabajo" min="0" max="2147483647" step="1" required>
+            </div>
+          </div>
+          <button class="btn btn-success mt-3" type="submit" id="enviarEstado">Enviar</button>
+          <div id="mensajeEstado" class="mt-2" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+    </div>
+  </section>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
 const _fetch = window.fetch;
@@ -337,6 +363,42 @@ $("salir").onclick = async () => {
 $("flotante").onclick = abrirFlotante;
 if (!("documentPictureInPicture" in window)) $("flotante").hidden = true;
 
+  document.getElementById("formEstadoFundas").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const boton = document.getElementById("enviarEstado");
+    const mensaje = document.getElementById("mensajeEstado");
+    const campos = ["estadoLiberadas", "estadoPendientes", "estadoRetrabajo"]
+      .map(id => document.getElementById(id));
+    const valores = campos.map(c => Number(c.value));
+    if (!form.reportValidity() || valores.some(n => !Number.isSafeInteger(n) || n < 0 || n > 2147483647)) {
+      mensaje.textContent = "Ingresá cantidades enteras válidas.";
+      return;
+    }
+    boton.disabled = true;
+    mensaje.textContent = "Guardando...";
+    try {
+      const respuesta = await fetch(`${API}/estado-fundas`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          liberadas_hoy: valores[0],
+          pendientes_inspeccion: valores[1],
+          en_retrabajo: valores[2],
+        }),
+      });
+      if (!respuesta.ok) {
+        mensaje.textContent = "No se pudo guardar el registro.";
+        return;
+      }
+      form.reset();
+      mensaje.textContent = "Registro guardado correctamente con fecha y hora.";
+    } catch (error) {
+      mensaje.textContent = "Error de conexión. No se pudo confirmar el guardado.";
+    } finally {
+      boton.disabled = false;
+    }
+  });
 marcarUltimo(ultimoId);
 cargarIslas().then(cargarDashboard);
 setInterval(cargarDashboard, 30000);

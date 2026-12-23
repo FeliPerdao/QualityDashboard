@@ -153,7 +153,7 @@ def logout(request: Request):
 def inicio(request: Request):
     if not request.session.get("auth"):
         return RedirectResponse("/login")
-    return FileResponse(BASE_DIR / "static" / "index.html")
+    return FileResponse(BASE_DIR / "static" / "portada.html")
 
 
 @app.get("/health")

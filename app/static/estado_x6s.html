@@ -11,79 +11,11 @@
 <button class="btn btn-primary" type="submit">Consultar</button><button class="btn btn-outline-secondary" type="button" id="todos">Ver todos</button>
 </form></div></div>
 <div class="card shadow-sm"><div class="card-header d-flex justify-content-between align-items-center"><strong>Registros enviados</strong><span class="text-muted small" id="cantidad"></span></div>
-<div class="table-responsive"><table class="table table-striped table-hover mb-0"><thead><tr><th>Fecha y hora</th><th>Isla / funda</th><th class="text-end">Fundas liberadas hoy</th><th class="text-end">Pendientes de inspeccionar</th><th class="text-end">En retrabajo</th><th>Comentarios</th><th>Objetivo de la isla</th><th>Acción</th></tr></thead><tbody id="filas"><tr><td colspan="8">Cargando...</td></tr></tbody></table></div></div>
-<div class="card shadow-sm mt-3"><div class="card-header fw-bold">Cumplimiento del objetivo por isla</div>
-<div class="card-body"><p class="small text-muted">Se utiliza la cantidad de fundas liberadas del registro más reciente de cada isla dentro del período consultado. El objetivo es editable y se comparte entre los registros de esa isla.</p>
-<div style="height:310px;position:relative"><canvas id="graficoObjetivos"></canvas></div><p class="small text-muted mt-2 mb-0" id="notaGrafico"></p></div></div>
+<div class="table-responsive"><table class="table table-striped table-hover mb-0"><thead><tr><th>Fecha y hora</th><th>Isla / funda</th><th class="text-end">Fundas liberadas hoy</th><th class="text-end">Terminadas día anterior</th><th class="text-end">Pendientes de inspeccionar</th><th class="text-end">En retrabajo</th><th>Comentarios</th><th>Acción</th></tr></thead><tbody id="filas"><tr><td colspan="8">Cargando...</td></tr></tbody></table></div></div>
 <div id="mensaje" role="status" aria-live="polite" class="mt-2 text-muted small"></div>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </main><script>
 const $ = id => document.getElementById(id);
 function fechaHora(valor) { const [fecha, hora=''] = valor.split('T'); const [a,m,d] = fecha.split('-'); return `${d}/${m}/${a} ${hora.slice(0,8)}`; }
-let objetivos = [];
-let registrosActuales = [];
-let grafico = null;
-async function cargarObjetivos() {
-  const resp = await fetch('/x6s/api/objetivos');
-  if(resp.status===401){location.href='/login';return;}
-  if(!resp.ok) throw new Error('No se pudieron cargar los objetivos.');
-  objetivos=await resp.json();
-}
-function renderGrafico() {
-  if(typeof Chart === 'undefined') { $('notaGrafico').textContent='No se pudo cargar la biblioteca de gráficos.'; return; }
-  const ultimos=new Map();
-  for(const r of registrosActuales) if(r.isla_id && !ultimos.has(r.isla_id)) ultimos.set(r.isla_id,r);
-  const filas=objetivos.map(o=>{
-    const registro=ultimos.get(o.isla_id);
-    return {...o, registro, porcentaje: registro && o.cantidad ? 100*registro.liberadas_hoy/o.cantidad : null};
-  }).filter(o=>o.porcentaje !== null).sort((a,b)=>b.porcentaje-a.porcentaje);
-  grafico?.destroy();
-  const porcentajes=filas.map(o=>o.porcentaje);
-  const maximo=Math.max(100,...filas.map(o=>Math.max(100,o.porcentaje)+100*((o.registro.pendientes_inspeccion||0)+(o.registro.en_retrabajo||0))/o.cantidad));
-  const etiquetasPlugin={
-    id:'etiquetasExtremo',
-    afterDatasetsDraw(chart){
-      const {ctx,scales:{x,y}}=chart;
-      ctx.save();ctx.fillStyle='#212529';ctx.font='bold 12px Arial';ctx.textAlign='left';ctx.textBaseline='middle';
-      filas.forEach((o,i)=>{
-        const xFinal=x.getPixelForValue(Math.max(100,o.porcentaje)+100*((o.registro.pendientes_inspeccion||0)+(o.registro.en_retrabajo||0))/o.cantidad);
-        const yCentro=y.getPixelForValue(i);
-        const cantidad=o.registro.liberadas_hoy.toLocaleString('es-AR');
-        const porcentaje=o.porcentaje.toLocaleString('es-AR',{maximumFractionDigits:1});
-        ctx.fillText(cantidad+' ('+porcentaje+' %)',xFinal+7,yCentro);
-      });
-      ctx.restore();
-    }
-  };
-  grafico=new Chart($('graficoObjetivos'),{
-    type:'bar',
-    data:{labels:filas.map(o=>o.isla),datasets:[
-      {label:'Realizado',data:porcentajes.map(v=>Math.min(v,100)),backgroundColor:'#198754',stack:'objetivo'},
-      {label:'Excedente',data:porcentajes.map(v=>Math.max(0,v-100)),backgroundColor:'#0dcaf0',stack:'objetivo'},
-      {label:'Por escanear / inspeccionar',data:filas.map(o=>100*(o.registro.pendientes_inspeccion||0)/o.cantidad),backgroundColor:'#ffc107',stack:'objetivo'},
-      {label:'En retrabajo',data:filas.map(o=>100*(o.registro.en_retrabajo||0)/o.cantidad),backgroundColor:'#7952b3',stack:'objetivo'},
-      {label:'Faltante para objetivo',data:porcentajes.map(v=>Math.max(0,100-v)),backgroundColor:'#dc3545',stack:'objetivo'}
-    ]},
-    plugins:[etiquetasPlugin],
-    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',layout:{padding:{right:125}},
-      plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.parsed.x.toLocaleString('es-AR',{maximumFractionDigits:1})+' %'}}},
-      scales:{x:{stacked:true,beginAtZero:true,suggestedMax:maximo+15,title:{display:true,text:'Cumplimiento (%)'}},y:{stacked:true}}}
-  });
-  $('notaGrafico').textContent=filas.length ? 'Verde: liberadas hasta 100 %. Celeste: excedente. Amarillo: por inspeccionar. Violeta: retrabajo. Rojo: faltante para objetivo. Los estados no se suman al cumplimiento. Mejor arriba, menor cumplimiento abajo. Las islas sin objetivo o sin registro en el período no aparecen.' : 'Ingresá objetivos y registrá fundas liberadas para visualizar el cumplimiento.';
-}
-async function guardarObjetivo(islaId, campo, boton) {
-  const n=Number(campo.value);
-  if(!campo.value || !Number.isSafeInteger(n) || n<1 || n>2147483647){$('mensaje').textContent='Ingresá un objetivo entero mayor a cero.';return;}
-  boton.disabled=true;
-  try {
-    const resp=await fetch('/x6s/api/objetivos/'+islaId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({cantidad:n})});
-    if(resp.status===401){location.href='/login';return;}
-    if(!resp.ok) throw new Error('No se pudo guardar el objetivo.');
-    await cargarObjetivos();
-    await cargar();
-    $('mensaje').textContent='Objetivo guardado para la isla.';
-  } catch(e){$('mensaje').textContent=e.message;} finally {boton.disabled=false;}
-}
 async function cargar() {
   if ($('desde').value && $('hasta').value && $('desde').value > $('hasta').value) { $('mensaje').textContent='La fecha Desde no puede ser posterior a Hasta.'; return; }
   const q = new URLSearchParams();
@@ -95,25 +27,12 @@ async function cargar() {
     if (r.status === 401) { location.href='/login'; return; }
     if (!r.ok) throw new Error('No se pudieron consultar los registros.');
     const registros = await r.json();
-    registrosActuales=registros;
-    await cargarObjetivos();
     const tbody = $('filas'); tbody.replaceChildren();
     $('cantidad').textContent=registros.length + ' registro(s)';
     if (!registros.length) { const tr=tbody.insertRow(); const td=tr.insertCell(); td.colSpan=4; td.textContent='No hay registros para el período seleccionado.'; }
     for (const r of registros) {
       const tr=tbody.insertRow();
-      [fechaHora(r.creado_en),r.isla,r.liberadas_hoy,r.pendientes_inspeccion,r.en_retrabajo,r.comentario || ''].forEach((v,i)=>{ const td=tr.insertCell(); td.textContent=v; if(i > 1 && i < 5) td.className='text-end'; if(i === 5) td.style.whiteSpace='pre-wrap'; });
-      const celdaObjetivo=tr.insertCell();
-      if(r.isla_id){
-        const actual=objetivos.find(o=>o.isla_id===r.isla_id);
-        const caja=document.createElement('input'); caja.type='number'; caja.min='1'; caja.max='2147483647'; caja.step='1';
-        caja.className='form-control form-control-sm'; caja.style.minWidth='100px';
-        caja.setAttribute('aria-label','Objetivo de '+r.isla);
-        caja.value=actual?.cantidad ?? '';
-        const guardar=document.createElement('button');guardar.type='button';guardar.className='btn btn-sm btn-outline-primary mt-1';guardar.textContent='Guardar objetivo';
-        guardar.addEventListener('click',()=>guardarObjetivo(r.isla_id,caja,guardar));
-        celdaObjetivo.append(caja,guardar);
-      } else celdaObjetivo.textContent='Sin isla';
+      [fechaHora(r.creado_en),r.isla,r.liberadas_hoy,r.terminadas_dia_anterior ?? 0,r.pendientes_inspeccion,r.en_retrabajo,r.comentario || ''].forEach((v,i)=>{ const td=tr.insertCell(); td.textContent=v; if(i > 1 && i < 5) td.className='text-end'; if(i === 5) td.style.whiteSpace='pre-wrap'; });
       const accion=tr.insertCell();
       const boton=document.createElement('button');
       boton.type='button'; boton.className='btn btn-sm btn-outline-danger'; boton.textContent='Borrar';
@@ -131,7 +50,6 @@ async function cargar() {
       });
       accion.appendChild(boton);
     }
-    renderGrafico();
     if (registros.length === 1000) $('mensaje').textContent='Se muestran los 1000 registros más recientes del período. Acotá las fechas para consultar registros anteriores.';
   } catch(e) { $('mensaje').textContent=e.message; $('filas').replaceChildren(); $('cantidad').textContent=''; }
 }

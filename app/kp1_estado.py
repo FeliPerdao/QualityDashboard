@@ -16,6 +16,7 @@ class KP1EstadoFundas(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     isla_id: Mapped[int] = mapped_column(ForeignKey("islas.id"), nullable=False)
     liberadas_hoy: Mapped[int] = mapped_column(Integer, nullable=False)
+    terminadas_dia_anterior: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     pendientes_inspeccion: Mapped[int] = mapped_column(Integer, nullable=False)
     en_retrabajo: Mapped[int] = mapped_column(Integer, nullable=False)
     comentario: Mapped[str | None] = mapped_column(String(1000), nullable=True)
@@ -29,6 +30,7 @@ class KP1Objetivo(Base):
 class EstadoIn(BaseModel):
     isla_id: int
     liberadas_hoy: int
+    terminadas_dia_anterior: int = 0
     pendientes_inspeccion: int
     en_retrabajo: int
     comentario: str | None = None
@@ -54,13 +56,13 @@ def guardar_estado(datos: EstadoIn, db: Session = Depends(get_db)):
     isla=db.get(Isla, datos.isla_id)
     if not isla or not isla.activa:
         raise HTTPException(400, "Isla inválida")
-    cantidades=(datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo)
+    cantidades=(datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo, datos.terminadas_dia_anterior)
     if any(v<0 or v>2147483647 for v in cantidades):
         raise HTTPException(400, "Ingresá cantidades enteras no negativas")
     comentario=(datos.comentario or "").strip()
     if len(comentario)>1000:
         raise HTTPException(400, "Comentario demasiado largo")
-    r=KP1EstadoFundas(isla_id=datos.isla_id,liberadas_hoy=datos.liberadas_hoy,
+    r=KP1EstadoFundas(isla_id=datos.isla_id,liberadas_hoy=datos.liberadas_hoy, terminadas_dia_anterior=datos.terminadas_dia_anterior,
         pendientes_inspeccion=datos.pendientes_inspeccion,en_retrabajo=datos.en_retrabajo,
         comentario=comentario or None)
     db.add(r);db.commit();db.refresh(r)
@@ -77,7 +79,7 @@ def listar_estados(desde: date | None=None,hasta: date | None=None,db: Session=D
     islas={i.id:i.nombre for i in db.scalars(select(Isla))}
     return [{"id":r.id,"isla_id":r.isla_id,"isla":islas.get(r.isla_id,"Sin isla"),
         "creado_en":r.creado_en.isoformat(),"comentario":r.comentario or "",
-        "liberadas_hoy":r.liberadas_hoy,"pendientes_inspeccion":r.pendientes_inspeccion,
+        "liberadas_hoy":r.liberadas_hoy, "terminadas_dia_anterior": r.terminadas_dia_anterior,"pendientes_inspeccion":r.pendientes_inspeccion,
         "en_retrabajo":r.en_retrabajo} for r in registros]
 
 @api.delete("/estado-fundas/{registro_id}")

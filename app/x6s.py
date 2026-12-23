@@ -59,23 +59,17 @@ class X6SEstadoFundas(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     isla_id: Mapped[int | None] = mapped_column(ForeignKey("islas.id"), nullable=True)
     liberadas_hoy: Mapped[int] = mapped_column(Integer, nullable=False)
+    terminadas_dia_anterior: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     pendientes_inspeccion: Mapped[int] = mapped_column(Integer, nullable=False)
     en_retrabajo: Mapped[int] = mapped_column(Integer, nullable=False)
     comentario: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora, nullable=False, index=True)
 
-class X6SObjetivo(Base):
-    __tablename__ = "x6s_objetivos"
-    isla_id: Mapped[int] = mapped_column(ForeignKey("islas.id"), primary_key=True)
-    cantidad: Mapped[int] = mapped_column(Integer, nullable=False)
-
-class ObjetivoIn(BaseModel):
-    cantidad: int
-
 class EstadoFundasIn(BaseModel):
     isla_id: int
     comentario: str | None = None
     liberadas_hoy: int
+    terminadas_dia_anterior: int = 0
     pendientes_inspeccion: int
     en_retrabajo: int
 
@@ -127,6 +121,7 @@ def sincronizar_todo():
     with SessionLocal() as s:
         s.execute(text("ALTER TABLE x6s_estado_fundas ADD COLUMN IF NOT EXISTS isla_id INTEGER REFERENCES islas(id)"))
         s.execute(text("ALTER TABLE x6s_estado_fundas ADD COLUMN IF NOT EXISTS comentario VARCHAR(1000)"))
+        s.execute(text("ALTER TABLE x6s_estado_fundas ADD COLUMN IF NOT EXISTS terminadas_dia_anterior INTEGER NOT NULL DEFAULT 0"))
         s.commit()
     with SessionLocal() as s:
         for isla in s.scalars(select(Isla)):
@@ -174,7 +169,7 @@ def pagina(request: Request):
 
 @api.post("/estado-fundas", status_code=201)
 def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
-    cantidades = (datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo)
+    cantidades = (datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo, datos.terminadas_dia_anterior)
     if any(n < 0 or n > 2147483647 for n in cantidades):
         raise HTTPException(400, "Las cantidades deben ser enteros entre 0 y 2147483647")
     isla = db.get(Isla, datos.isla_id)
@@ -186,7 +181,7 @@ def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
     registro = X6SEstadoFundas(
         isla_id=datos.isla_id,
         comentario=comentario or None,
-        liberadas_hoy=datos.liberadas_hoy,
+        liberadas_hoy=datos.liberadas_hoy, terminadas_dia_anterior=datos.terminadas_dia_anterior,
         pendientes_inspeccion=datos.pendientes_inspeccion,
         en_retrabajo=datos.en_retrabajo,
     )
@@ -214,11 +209,10 @@ def consultar_estado_fundas(desde: date | None = None, hasta: date | None = None
     registros = db.scalars(consulta.order_by(X6SEstadoFundas.creado_en.desc(), X6SEstadoFundas.id.desc()).limit(1000)).all()
     return [{
         "id": r.id,
-        "isla_id": r.isla_id,
         "isla": db.get(Isla, r.isla_id).nombre if r.isla_id and db.get(Isla, r.isla_id) else "Sin isla (registro anterior)",
         "creado_en": r.creado_en.isoformat(),
         "comentario": r.comentario or "",
-        "liberadas_hoy": r.liberadas_hoy,
+        "liberadas_hoy": r.liberadas_hoy, "terminadas_dia_anterior": r.terminadas_dia_anterior,
         "pendientes_inspeccion": r.pendientes_inspeccion,
         "en_retrabajo": r.en_retrabajo,
     } for r in registros]
@@ -231,27 +225,6 @@ def borrar_estado_fundas(registro_id: int, db: Session = Depends(get_db)):
     db.delete(registro)
     db.commit()
     return {"borrado": registro_id}
-
-@api.get("/objetivos")
-def listar_objetivos(db: Session = Depends(get_db)):
-    islas = db.scalars(select(Isla).where(Isla.activa).order_by(Isla.id)).all()
-    objetivos = {o.isla_id: o.cantidad for o in db.scalars(select(X6SObjetivo))}
-    return [{"isla_id": i.id, "isla": i.nombre, "cantidad": objetivos.get(i.id)} for i in islas]
-
-@api.put("/objetivos/{isla_id}")
-def guardar_objetivo(isla_id: int, datos: ObjetivoIn, db: Session = Depends(get_db)):
-    isla = db.get(Isla, isla_id)
-    if not isla or not isla.activa:
-        raise HTTPException(404, "Isla no encontrada")
-    if not 1 <= datos.cantidad <= 2147483647:
-        raise HTTPException(400, "El objetivo debe ser un entero mayor a cero")
-    from sqlalchemy.dialects.postgresql import insert as pg_insert
-    tabla = X6SObjetivo.__table__
-    sentencia = pg_insert(tabla).values(isla_id=isla_id, cantidad=datos.cantidad)
-    sentencia = sentencia.on_conflict_do_update(index_elements=[tabla.c.isla_id], set_={"cantidad": datos.cantidad})
-    db.execute(sentencia)
-    db.commit()
-    return {"isla_id": isla_id, "cantidad": datos.cantidad}
 
 @api.get("/islas")
 def listar_islas(db: Session = Depends(get_db)):

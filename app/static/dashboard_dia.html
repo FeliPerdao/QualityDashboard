@@ -33,7 +33,8 @@
     const maximo=Math.max(1,...filas.filter(valido).map(r=>Math.max(numero(r.objetivo),numero(r.liberadas))+numero(r.pendientes_inspeccion)+numero(r.en_retrabajo)));
     const datos=fn=>filas.map(r=>valido(r)?fn(r):null);
     return new Chart(canvas,{type:'bar',data:{labels:filas.map(r=>r.isla),datasets:[
-      {label:'Fundas terminadas',data:datos(r=>Math.min(numero(r.liberadas),numero(r.objetivo))),backgroundColor:'#198754',stack:'estado'},
+      {label:'Terminadas día anterior',data:datos(r=>Math.min(numero(r.terminadas_dia_anterior),numero(r.liberadas),numero(r.objetivo))),backgroundColor:'#14532d',stack:'estado'},
+      {label:'Fundas terminadas',data:datos(r=>Math.max(0,Math.min(numero(r.liberadas),numero(r.objetivo))-Math.min(numero(r.terminadas_dia_anterior),numero(r.liberadas),numero(r.objetivo)))),backgroundColor:'#198754',stack:'estado'},
       {label:'Excedentes',data:datos(r=>Math.max(0,numero(r.liberadas)-numero(r.objetivo))),backgroundColor:'#0dcaf0',stack:'estado'},
       {label:'Por escanear / inspeccionar',data:datos(r=>numero(r.pendientes_inspeccion)),backgroundColor:'#ffc107',stack:'estado'},
       {label:'En retrabajo',data:datos(r=>numero(r.en_retrabajo)),backgroundColor:'#7952b3',stack:'estado'},
@@ -95,17 +96,19 @@
       const num=v=>Number(v).toLocaleString('es-AR',{maximumFractionDigits:2});
       const aviso=sinDato||sinObjetivo?`<div class="aviso">Datos parciales: ${sinDato} isla(s) sin registro y ${sinObjetivo} sin objetivo válido. El cumplimiento no se considera confirmado.</div>`:'';
       const resumen=`<div class="resumen"><div class="metrica"><span>Objetivo de fundas</span><b>${num(objetivo)}</b><small>${num(objetivo/factor)} carsets objetivo</small></div><div class="metrica"><span>Fundas producidas</span><b class="${completo?'ok':'mal'}">${num(producido)}</b><small class="${completo?'ok':'mal'}">${num(producido/factor)} carsets producidos</small></div><div class="metrica"><span>Por escanear</span><b>${num(porEscanear)}</b></div><div class="metrica"><span>En retrabajo</span><b>${num(retrabajo)}</b></div></div>${aviso}`;
-      const porcentajeRetrabajo=producido>0?`${num(retrabajo/producido*100)}%`:'N/D (sin producción)';
+      // Total de defectos registrados en todas las islas del proyecto (incluye Otros).
+      const totalDevueltas=filas.reduce((s,r)=>s+Object.values(r.defectos||{}).reduce((t,v)=>t+(Number(v)||0),0),0);
+      const porcentajeRetrabajo=producido>0?`${num(totalDevueltas/producido*100)}%`:'N/D (sin producción)';
       const top=(filas.flatMap(r=>Object.entries(r.defectos||{}).map(([modo,cantidad])=>({isla:r.isla,modo,cantidad:Number(cantidad)||0})))
-        .filter(x=>x.cantidad>0).sort((a,b)=>b.cantidad-a.cantidad)).slice(0,3);
+        .filter(x=>x.cantidad>0 && x.modo.trim().toLocaleLowerCase('es')!=='otros').sort((a,b)=>b.cantidad-a.cantidad)).slice(0,3);
       const topHtml=top.length?top.map((x,k)=>`<div class="topitem"><b>${k+1}. ${esc(x.modo)}</b><span>${esc(x.isla)} · ${num(x.cantidad)} defectos</span></div>`).join(''):'<div class="topitem">Sin defectos registrados para este proyecto.</div>';
-      const indicadorRetrabajo=`<div class="retrabajo-total"><div class="retrabajo-head"><span>Fundas devueltas para retrabajo</span><strong>${num(retrabajo)}</strong><span>${porcentajeRetrabajo} de las producidas</span></div><div class="toplist"><b>Top 3 modos de falla por isla · ${esc(proyecto)}</b>${topHtml}<div class="peor">Proyecto con más defectos del día: <b>${peorProyecto&&peorProyecto.total>0?esc(peorProyecto.nombre)+' ('+num(peorProyecto.total)+')':'Sin registros'}</b></div></div></div>`;
+      const indicadorRetrabajo=`<div class="retrabajo-total"><div class="retrabajo-head"><span>Defectos encontrados (todas las islas)</span><strong>${num(totalDevueltas)}</strong><span>${porcentajeRetrabajo} de las producidas</span></div><div class="toplist"><b>Top 3 modos de falla por isla (sin Otros) · ${esc(proyecto)}</b>${topHtml}<div class="peor">Proyecto con más defectos del día: <b>${peorProyecto&&peorProyecto.total>0?esc(peorProyecto.nombre)+' ('+num(peorProyecto.total)+')':'Sin registros'}</b></div></div></div>`;
       const imgs=Array.from(card.querySelectorAll('canvas')).map((canvas,j)=>{
         try{return `<div class="graf"><h3>${j===0?'Cantidad de fundas por isla':'Defectos por isla y modo de falla'}</h3><img src="${canvas.toDataURL('image/png')}" alt="Gráfico ${j+1}"></div>`;}
         catch(e){return `<p>Gráfico no disponible.</p>`;}
       });
-      const contenidoGraficos=(imgs[0]||'')+indicadorRetrabajo+(imgs[1]||'');
-      return `<section class="pagina"><header><div class="marca">QUALITY DASHBOARD · PRODUCCIÓN</div><h1>${esc(proyecto)}</h1><p>Fecha: ${esc(fecha)} · KP1 / X6S / P21 · Resumen por isla</p></header>${resumen}${contenidoGraficos}<footer>Fuente: registros del dashboard de producción · ${esc(fecha)}</footer></section>`;
+      const contenidoGraficos=(imgs[0]||'')+(imgs[1]||'');
+      return `<section class="pagina"><header><div class="marca">QUALITY DASHBOARD · PRODUCCIÓN</div><h1>${esc(proyecto)}</h1><p>Fecha: ${esc(fecha)} · KP1 / X6S / P21 · Resumen por isla</p></header>${resumen}${indicadorRetrabajo}${contenidoGraficos}<footer>Fuente: registros del dashboard de producción · ${esc(fecha)}</footer></section>`;
     }).join('');
     const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Producción ${esc(fecha)}</title><style>
           @page{size:A4 portrait;margin:10mm}

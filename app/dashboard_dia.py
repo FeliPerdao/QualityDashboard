@@ -30,13 +30,13 @@ def datos(request: Request, fecha: date | None = None, db: Session = Depends(get
     fin = inicio + timedelta(days=1)
     islas = db.scalars(select(Isla).where(Isla.activa).order_by(Isla.id)).all()
     configuraciones = [
-        ("KP1", kp1_estado.KP1EstadoFundas, getattr(kp1_estado, "KP1Objetivo", None), Registro, Defecto, registro_defectos),
-        ("X6S", x6s.X6SEstadoFundas, getattr(x6s, "X6SObjetivo", None), x6s.X6SRegistro, x6s.X6SDefecto, x6s.x6s_registro_defectos),
-        ("P21", p21.P21EstadoFundas, getattr(p21, "P21Objetivo", None), p21.P21Registro, p21.P21Defecto, p21.p21_registro_defectos),
+        ("KP1", kp1_estado.KP1EstadoFundas, kp1_estado.KP1Objetivo, Registro, Defecto, registro_defectos),
+        ("X6S", x6s.X6SEstadoFundas, x6s.X6SObjetivo, x6s.X6SRegistro, x6s.X6SDefecto, x6s.x6s_registro_defectos),
+        ("P21", p21.P21EstadoFundas, p21.P21Objetivo, p21.P21Registro, p21.P21Defecto, p21.p21_registro_defectos),
     ]
     proyectos = []
     for nombre, Estado, Objetivo, RegistroModelo, DefectoModelo, enlace in configuraciones:
-        objetivos = {o.isla_id: o.cantidad for o in db.scalars(select(Objetivo))} if Objetivo is not None else {}
+        objetivos = {o.isla_id: o.cantidad for o in db.scalars(select(Objetivo))}
         ultimos = {}
         estados = db.scalars(
             select(Estado).where(Estado.creado_en >= inicio, Estado.creado_en < fin)
@@ -64,7 +64,7 @@ def datos(request: Request, fecha: date | None = None, db: Session = Depends(get
             porcentaje = round(liberadas * 100 / objetivo, 2) if estado and objetivo else None
             filas.append({
                 "isla_id": isla.id, "isla": isla.nombre,
-                "liberadas": liberadas, "pendientes_inspeccion": estado.pendientes_inspeccion if estado else None,
+                "liberadas": liberadas, "terminadas_dia_anterior": estado.terminadas_dia_anterior if estado else 0, "pendientes_inspeccion": estado.pendientes_inspeccion if estado else None,
                 "en_retrabajo": estado.en_retrabajo if estado else None,
                 "objetivo": objetivo, "porcentaje": porcentaje,
                 "fecha_estado": estado.creado_en.isoformat() if estado else None,

@@ -321,6 +321,7 @@
               <label class="form-label" for="estadoRetrabajo">Fundas en retrabajo</label>
               <input class="form-control" type="number" id="estadoRetrabajo" min="0" max="2147483647" step="1" required>
             </div>
+            <div class="col-md-4"><label class="form-label" for="estadoAnterior">Fundas terminadas del día anterior</label><input class="form-control" type="number" id="estadoAnterior" min="0" max="2147483647" step="1" value="0" required></div>
           </div>
           <div class="mt-3">
             <label for="estadoComentario" class="form-label">Comentarios / hecho notable (opcional)</label>
@@ -733,12 +734,12 @@
     const seleccion=panelKP1.querySelector('input[name="isla"]:checked');
     const msg=campo('mensajeEstado');
     if(!seleccion){msg.textContent='Primero seleccioná una isla.';return;}
-    const ids=['estadoLiberadas','estadoPendientes','estadoRetrabajo'];
+    const ids=['estadoLiberadas','estadoPendientes','estadoRetrabajo','estadoAnterior'];
     const valores=ids.map(id=>Number(campo(id).value));
     if(!e.currentTarget.reportValidity()||valores.some(n=>!Number.isSafeInteger(n)||n<0||n>2147483647)){msg.textContent='Ingresá cantidades enteras válidas.';return;}
     const boton=campo('enviarEstado');boton.disabled=true;msg.textContent='Guardando...';
     try{
-      const r=await fetch('/kp1/api/estado-fundas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({isla_id:Number(seleccion.value),liberadas_hoy:valores[0],pendientes_inspeccion:valores[1],en_retrabajo:valores[2],comentario:campo('estadoComentario').value.trim()})});
+      const r=await fetch('/kp1/api/estado-fundas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({isla_id:Number(seleccion.value),liberadas_hoy:valores[0],pendientes_inspeccion:valores[1],en_retrabajo:valores[2],terminadas_dia_anterior:valores[3],comentario:campo('estadoComentario').value.trim()})});
       if(r.status===401){location.href='/login';return;}
       if(!r.ok) throw new Error((await r.json()).detail||'Error al guardar');
       e.currentTarget.reset();msg.textContent='Estado KP1 guardado con fecha y hora para '+seleccion.nextElementSibling.textContent+'.';

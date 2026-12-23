@@ -2,7 +2,7 @@ import os
 import secrets
 from datetime import date
 from pathlib import Path
-from . import desafio, x6s, p21, kp1_estado, dashboard_dia
+from . import desafio, x6s, p21, kp1_estado, dashboard_dia, scrap
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -400,6 +400,8 @@ app.include_router(kp1_estado.publico)
 app.include_router(kp1_estado.api)
 app.include_router(dashboard_dia.publico)
 app.include_router(dashboard_dia.api)
+app.include_router(scrap.publico)
+app.include_router(scrap.api)
 
 @app.get("/kp1")
 def pagina_kp1(request: Request):

@@ -64,6 +64,14 @@ class P21EstadoFundas(Base):
     comentario: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     creado_en: Mapped[datetime] = mapped_column(DateTime, default=ahora, nullable=False, index=True)
 
+class P21Objetivo(Base):
+    __tablename__ = "p21_objetivos"
+    isla_id: Mapped[int] = mapped_column(ForeignKey("islas.id"), primary_key=True)
+    cantidad: Mapped[int] = mapped_column(Integer, nullable=False)
+
+class ObjetivoIn(BaseModel):
+    cantidad: int
+
 class EstadoFundasIn(BaseModel):
     isla_id: int
     comentario: str | None = None
@@ -167,6 +175,29 @@ def pagina(request: Request):
     return FileResponse(BASE_DIR / "static" / "p21.html")
 
 
+@api.get("/objetivos")
+def consultar_objetivos(db: Session = Depends(get_db)):
+    P21Objetivo.__table__.create(bind=db.get_bind(), checkfirst=True)
+    actuales = {o.isla_id: o.cantidad for o in db.scalars(select(P21Objetivo)).all()}
+    islas = db.scalars(select(Isla).where(Isla.activa).order_by(Isla.id)).all()
+    return [{"isla_id": i.id, "isla": i.nombre, "cantidad": actuales.get(i.id)} for i in islas]
+
+@api.put("/objetivos/{isla_id}")
+def guardar_objetivo(isla_id: int, datos: ObjetivoIn, db: Session = Depends(get_db)):
+    if not 1 <= datos.cantidad <= 2147483647:
+        raise HTTPException(400, "Objetivo inválido")
+    isla = db.get(Isla, isla_id)
+    if not isla or not isla.activa:
+        raise HTTPException(404, "Isla no encontrada")
+    P21Objetivo.__table__.create(bind=db.get_bind(), checkfirst=True)
+    actual = db.get(P21Objetivo, isla_id)
+    if actual is None:
+        db.add(P21Objetivo(isla_id=isla_id, cantidad=datos.cantidad))
+    else:
+        actual.cantidad = datos.cantidad
+    db.commit()
+    return {"isla_id": isla_id, "cantidad": datos.cantidad}
+
 @api.post("/estado-fundas", status_code=201)
 def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
     cantidades = (datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo)
@@ -209,6 +240,7 @@ def consultar_estado_fundas(desde: date | None = None, hasta: date | None = None
     registros = db.scalars(consulta.order_by(P21EstadoFundas.creado_en.desc(), P21EstadoFundas.id.desc()).limit(1000)).all()
     return [{
         "id": r.id,
+        "isla_id": r.isla_id,
         "isla": db.get(Isla, r.isla_id).nombre if r.isla_id and db.get(Isla, r.isla_id) else "Sin isla (registro anterior)",
         "creado_en": r.creado_en.isoformat(),
         "comentario": r.comentario or "",

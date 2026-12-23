@@ -35,7 +35,7 @@ function renderGrafico() {
   for(const r of registrosActuales) if(r.isla_id && !ultimos.has(r.isla_id)) ultimos.set(r.isla_id,r);
   const filas=objetivos.map(o=>{
     const registro=ultimos.get(o.isla_id);
-    return {...o, registro, porcentaje: registro && o.cantidad ? 100*registro.liberadas_hoy/o.cantidad : null};
+    return {...o, registro, porcentaje: registro && o.cantidad ? 100*(Number(registro.liberadas_hoy)+Number(registro.terminadas_dia_anterior || 0))/o.cantidad : null};
   }).filter(o=>o.porcentaje !== null).sort((a,b)=>b.porcentaje-a.porcentaje);
   grafico?.destroy();
   const porcentajes=filas.map(o=>o.porcentaje);
@@ -48,7 +48,7 @@ function renderGrafico() {
       filas.forEach((o,i)=>{
         const xFinal=x.getPixelForValue(Math.max(100,o.porcentaje));
         const yCentro=y.getPixelForValue(i);
-        const cantidad=o.registro.liberadas_hoy.toLocaleString('es-AR');
+        const cantidad=(Number(o.registro.liberadas_hoy)+Number(o.registro.terminadas_dia_anterior || 0)).toLocaleString('es-AR');
         const porcentaje=o.porcentaje.toLocaleString('es-AR',{maximumFractionDigits:1});
         ctx.fillText(cantidad+' ('+porcentaje+' %)',xFinal+7,yCentro);
       });
@@ -68,7 +68,7 @@ function renderGrafico() {
       plugins:{legend:{display:true,position:'bottom'},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.parsed.x.toLocaleString('es-AR',{maximumFractionDigits:1})+' %'}}},
       scales:{x:{stacked:true,beginAtZero:true,suggestedMax:maximo+15,title:{display:true,text:'Cumplimiento (%)'}},y:{stacked:true}}}
   });
-  $('notaGrafico').textContent=filas.length ? 'Verde: realizado hasta 100 %. Rojo: pendiente hasta 100 %. Celeste: excedente. Mejor arriba, menor cumplimiento abajo. Las islas sin objetivo o sin registro en el período no aparecen.' : 'Ingresá objetivos y registrá fundas liberadas para visualizar el cumplimiento.';
+  $('notaGrafico').textContent=filas.length ? 'Verde oscuro: terminadas de ayer. Verde: terminadas hoy. Rojo: pendiente. Celeste: excedente. Mejor arriba, menor cumplimiento abajo. Las islas sin objetivo o sin registro en el período no aparecen.' : 'Ingresá objetivos y registrá fundas liberadas para visualizar el cumplimiento.';
 }
 async function guardarObjetivo(islaId, campo, boton) {
   const n=Number(campo.value);

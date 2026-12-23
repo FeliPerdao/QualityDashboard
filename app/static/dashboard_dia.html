@@ -1,7 +1,7 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard del día · Calidad</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><style>body{background:#f5f7fb}.card{border:0;border-radius:12px}.grafico{height:300px;position:relative}.small-note{font-size:.82rem}</style></head><body>
 <nav class="navbar navbar-dark bg-dark"><div class="container-fluid"><span class="navbar-brand fw-bold">Quality Dashboard · Resumen del día</span><a href="/" class="btn btn-outline-light btn-sm">← Portada</a></div></nav>
 <main class="container-fluid py-3"><div class="card shadow-sm mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-end"><div><label class="form-label" for="fecha">Día a consultar</label><input class="form-control" type="date" id="fecha"></div><button id="imprimirDashboard" type="button" class="btn btn-outline-dark" disabled>🖨 Imprimir A4</button><button id="consultar" class="btn btn-primary" type="button">Consultar</button><span id="estado" class="text-muted small" role="status" aria-live="polite"></span></div></div>
-<p class="text-muted small-note">Izquierda: cumplimiento del objetivo con el último estado manual del día. Derecha: cantidad de defectos registrados durante el día, apilados por modo de falla. El orden de las islas es el mismo en ambos gráficos.</p>
+<p class="text-muted small-note">Izquierda: cantidades de fundas del último estado manual del día. Derecha: cantidad de defectos registrados durante el día, apilados por modo de falla. El orden de las islas es el mismo en ambos gráficos.</p>
 <div id="proyectos"></div>
 
 </main>
@@ -20,21 +20,25 @@
   function etiquetaPlugin(filas){return {id:'etiquetasEstado',afterDatasetsDraw(chart){
     const {ctx,scales:{x,y}}=chart;
     ctx.save();ctx.fillStyle='#212529';ctx.font='bold 12px Arial';ctx.textAlign='left';ctx.textBaseline='middle';
-    filas.forEach((r,i)=>{if(r.porcentaje===null)return;
-      const texto=fmt(r.liberadas)+' ('+fmt(r.porcentaje)+' %)';
-      ctx.fillText(texto,x.getPixelForValue(Math.max(100,r.porcentaje)+100*((r.pendientes_inspeccion||0)+(r.en_retrabajo||0))/r.objetivo)+7,y.getPixelForValue(i));
+    filas.forEach((r,i)=>{
+      if(r.objetivo===null || r.objetivo===undefined)return;
+      const terminado=Math.max(0,r.liberadas||0);
+      const total=Math.max(terminado,r.objetivo||0)+Math.max(0,r.pendientes_inspeccion||0)+Math.max(0,r.en_retrabajo||0);
+      ctx.fillText(fmt(terminado)+' fundas',x.getPixelForValue(total)+7,y.getPixelForValue(i));
     });ctx.restore();
   }};}
   function graficarEstado(canvas,filas){
-    const porcentajes=filas.map(r=>r.porcentaje);
-    const maximo=Math.max(100,...filas.filter(r=>r.porcentaje!==null).map(r=>Math.max(100,r.porcentaje)+100*((r.pendientes_inspeccion||0)+(r.en_retrabajo||0))/r.objetivo));
+    const valido=r=>r.objetivo!==null && r.objetivo!==undefined && r.objetivo>0;
+    const numero=(v)=>Math.max(0,Number(v)||0);
+    const maximo=Math.max(1,...filas.filter(valido).map(r=>Math.max(numero(r.objetivo),numero(r.liberadas))+numero(r.pendientes_inspeccion)+numero(r.en_retrabajo)));
+    const datos=fn=>filas.map(r=>valido(r)?fn(r):null);
     return new Chart(canvas,{type:'bar',data:{labels:filas.map(r=>r.isla),datasets:[
-      {label:'Realizado',data:porcentajes.map(v=>v===null?null:Math.min(100,v)),backgroundColor:'#198754',stack:'avance'},
-      {label:'Excedente',data:porcentajes.map(v=>v===null?null:Math.max(0,v-100)),backgroundColor:'#0dcaf0',stack:'avance'},
-      {label:'Por escanear / inspeccionar',data:filas.map(r=>r.porcentaje===null?null:100*(r.pendientes_inspeccion||0)/r.objetivo),backgroundColor:'#ffc107',stack:'avance'},
-      {label:'En retrabajo',data:filas.map(r=>r.porcentaje===null?null:100*(r.en_retrabajo||0)/r.objetivo),backgroundColor:'#7952b3',stack:'avance'},
-      {label:'Faltante para objetivo',data:porcentajes.map(v=>v===null?null:Math.max(0,100-v)),backgroundColor:'#dc3545',stack:'avance'}
-    ]},plugins:[etiquetaPlugin(filas)],options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',layout:{padding:{right:125}},plugins:{legend:{position:'bottom'}},scales:{x:{stacked:true,beginAtZero:true,suggestedMax:maximo+15,title:{display:true,text:'Cumplimiento (%)'}},y:{stacked:true}}}});
+      {label:'Fundas terminadas',data:datos(r=>Math.min(numero(r.liberadas),numero(r.objetivo))),backgroundColor:'#198754',stack:'estado'},
+      {label:'Excedentes',data:datos(r=>Math.max(0,numero(r.liberadas)-numero(r.objetivo))),backgroundColor:'#0dcaf0',stack:'estado'},
+      {label:'Por escanear / inspeccionar',data:datos(r=>numero(r.pendientes_inspeccion)),backgroundColor:'#ffc107',stack:'estado'},
+      {label:'En retrabajo',data:datos(r=>numero(r.en_retrabajo)),backgroundColor:'#7952b3',stack:'estado'},
+      {label:'Pendientes para objetivo',data:datos(r=>Math.max(0,numero(r.objetivo)-numero(r.liberadas))),backgroundColor:'#dc3545',stack:'estado'}
+    ]},plugins:[etiquetaPlugin(filas)],options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',layout:{padding:{right:100}},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmt(c.parsed.x)+' fundas'}}},scales:{x:{stacked:true,beginAtZero:true,suggestedMax:maximo*1.12,title:{display:true,text:'Cantidad de fundas'},ticks:{precision:0}},y:{stacked:true}}}});
   }
   function graficarDefectos(canvas,filas){
     const modos=[...new Set(filas.flatMap(r=>Object.keys(r.defectos)))].sort((a,b)=>{
@@ -60,7 +64,7 @@
         const body=document.createElement('div');body.className='card-body';
         const row=document.createElement('div');row.className='row g-4';
         const crearCol=titulo=>{const col=document.createElement('div');col.className='col-lg-6';const h=document.createElement('h3');h.className='h6 fw-semibold';h.textContent=titulo;const area=document.createElement('div');area.className='grafico';const canvas=document.createElement('canvas');area.append(canvas);col.append(h,area);row.append(col);return canvas;};
-        const c1=crearCol('Cumplimiento del objetivo por isla');
+        const c1=crearCol('Cantidad de fundas por isla');
         const c2=crearCol('Defectos por isla y modo de falla');
         body.append(row);card.append(header,body);cont.append(card);
         graficos.push(graficarEstado(c1,proy.islas));graficos.push(graficarDefectos(c2,proy.islas));
@@ -97,7 +101,7 @@
       const topHtml=top.length?top.map((x,k)=>`<div class="topitem"><b>${k+1}. ${esc(x.modo)}</b><span>${esc(x.isla)} · ${num(x.cantidad)} defectos</span></div>`).join(''):'<div class="topitem">Sin defectos registrados para este proyecto.</div>';
       const indicadorRetrabajo=`<div class="retrabajo-total"><div class="retrabajo-head"><span>Fundas devueltas para retrabajo</span><strong>${num(retrabajo)}</strong><span>${porcentajeRetrabajo} de las producidas</span></div><div class="toplist"><b>Top 3 modos de falla por isla · ${esc(proyecto)}</b>${topHtml}<div class="peor">Proyecto con más defectos del día: <b>${peorProyecto&&peorProyecto.total>0?esc(peorProyecto.nombre)+' ('+num(peorProyecto.total)+')':'Sin registros'}</b></div></div></div>`;
       const imgs=Array.from(card.querySelectorAll('canvas')).map((canvas,j)=>{
-        try{return `<div class="graf"><h3>${j===0?'Cumplimiento del objetivo por isla':'Defectos por isla y modo de falla'}</h3><img src="${canvas.toDataURL('image/png')}" alt="Gráfico ${j+1}"></div>`;}
+        try{return `<div class="graf"><h3>${j===0?'Cantidad de fundas por isla':'Defectos por isla y modo de falla'}</h3><img src="${canvas.toDataURL('image/png')}" alt="Gráfico ${j+1}"></div>`;}
         catch(e){return `<p>Gráfico no disponible.</p>`;}
       });
       const contenidoGraficos=(imgs[0]||'')+indicadorRetrabajo+(imgs[1]||'');

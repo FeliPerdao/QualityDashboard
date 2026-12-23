@@ -141,7 +141,7 @@ window.fetch = async (...a) => {
 let pipWin = null;
 const $ = (id) => document.getElementById(id) || pipWin?.document.getElementById(id);
 const panel = document.getElementById("panelCarga");
-const API = "/api";
+const API = "";
 const API_ESTADO = "/kp1/api";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

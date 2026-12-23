@@ -178,33 +178,11 @@
                             labels: filas.map((r) => r.isla),
                             datasets: [
                                 {
-                                    label: "Terminadas día anterior",
-                                    data: datos((r) =>
-                                        Math.min(
-                                            numero(r.terminadas_dia_anterior),
-                                            numero(r.liberadas),
-                                            numero(r.objetivo),
-                                        ),
-                                    ),
-                                    backgroundColor: "#14532d",
-                                    stack: "estado",
-                                },
-                                {
                                     label: "Fundas terminadas",
                                     data: datos((r) =>
-                                        Math.max(
-                                            0,
-                                            Math.min(
-                                                numero(r.liberadas),
-                                                numero(r.objetivo),
-                                            ) -
-                                                Math.min(
-                                                    numero(
-                                                        r.terminadas_dia_anterior,
-                                                    ),
-                                                    numero(r.liberadas),
-                                                    numero(r.objetivo),
-                                                ),
+                                        Math.min(
+                                            numero(r.liberadas),
+                                            numero(r.objetivo),
                                         ),
                                     ),
                                     backgroundColor: "#198754",
@@ -465,9 +443,6 @@
                             0,
                         ),
                     }));
-                    const peorProyecto = [...totalesFallas].sort(
-                        (a, b) => b.total - a.total,
-                    )[0];
                     const paginas = cards
                         .map((card, i) => {
                             const proyecto =
@@ -562,7 +537,7 @@
                                       )
                                       .join("")
                                 : '<div class="topitem">Sin defectos registrados para este proyecto.</div>';
-                            const indicadorRetrabajo = `<div class="retrabajo-total"><div class="retrabajo-head"><span>Defectos encontrados (todas las islas)</span><strong>${num(totalDevueltas)}</strong><span>${porcentajeRetrabajo} de las producidas</span></div><div class="toplist"><b>Top 3 modos de falla por isla· ${esc(proyecto)}</b>${topHtml}<div class="peor">Proyecto con más defectos del día: <b>${peorProyecto && peorProyecto.total > 0 ? esc(peorProyecto.nombre) + " (" + num(peorProyecto.total) + ")" : "Sin registros"}</b></div></div></div>`;
+                            const indicadorRetrabajo = `<div class="retrabajo-total"><div class="retrabajo-head"><span>Defectos encontrados (todas las islas)</span><strong>${num(totalDevueltas)}</strong><span>${porcentajeRetrabajo} de las producidas</span></div><div class="toplist"><b>Top 3 modos de falla por isla· ${esc(proyecto)}</b>${topHtml}</div></div>`;
                             const imgs = Array.from(
                                 card.querySelectorAll("canvas"),
                             ).map((canvas, j) => {

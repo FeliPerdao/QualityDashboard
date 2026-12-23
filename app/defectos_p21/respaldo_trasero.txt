@@ -1,1 +1,29 @@
-# Agregar un defecto por linea. Usar [Seccion] para agrupar.
+# Un defecto por línea. [Título] = sección. Las líneas con # se ignoran.
+[CARA B]
+Bagueta faltante
+Bagueta invertida / mal posicionada
+Bidín faltante
+Bidín invertido / mal posicionado
+Desplazamiento de piquetes
+Toma de costura
+Hilo sin cortar
+Falta de sello
+
+[CARA A]
+Pliegues
+Bandera ISOFIX
+Etiqueta ISOFIX
+Tela quebrada
+
+[PESPUNTE]
+Pespunte Faltante
+Pespunte Salteado
+Pespunte con puntada chica/largo
+Pespunte desalineado
+
+[CUERO]
+Arrugas panel principal
+Costura saltada en el cerrado de la alfombra
+
+[OTROS]
+Otros

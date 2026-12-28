@@ -2,17 +2,42 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
-from sqlalchemy import select, func, Table, Column, Integer, MetaData
-from sqlalchemy.orm import Session
-from .database import get_db
+from sqlalchemy import select, func, Table, Column, Integer, MetaData, Date, ForeignKey, and_
+from sqlalchemy.orm import Session, Mapped, mapped_column
+from .database import get_db, Base
 from .models import Isla, Registro, Defecto, registro_defectos, ahora
 from . import x6s, p21, kp1_estado
+from pydantic import BaseModel
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 BASE_DIR = Path(__file__).parent
 # Read existing objective tables without requiring removed ORM classes.
 _obj_meta = MetaData()
 _x6s_obj = Table("x6s_objetivos", _obj_meta, Column("isla_id", Integer, primary_key=True), Column("cantidad", Integer))
 _p21_obj = Table("p21_objetivos", _obj_meta, Column("isla_id", Integer, primary_key=True), Column("cantidad", Integer))
+class ObjetivoDiario(Base):
+    __tablename__ = "objetivos_diarios"
+    proyecto: Mapped[str] = mapped_column(primary_key=True)
+    isla_id: Mapped[int] = mapped_column(ForeignKey("islas.id"), primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, primary_key=True)
+    cantidad: Mapped[int] = mapped_column(Integer, nullable=False)
+
+class ObjetivoNuevo(BaseModel):
+    fecha: date
+    isla_id: int
+    cantidad: int
+
+LEGACY = {"KP1": kp1_estado.KP1Objetivo.__table__, "X6S": _x6s_obj, "P21": _p21_obj}
+
+def objetivo_en_fecha(db, proyecto, isla_id, fecha):
+    anterior = db.scalar(select(ObjetivoDiario.cantidad).where(
+        ObjetivoDiario.proyecto == proyecto, ObjetivoDiario.isla_id == isla_id,
+        ObjetivoDiario.fecha <= fecha).order_by(ObjetivoDiario.fecha.desc()).limit(1))
+    if anterior is not None:
+        return anterior
+    tabla = LEGACY[proyecto]
+    return db.scalar(select(tabla.c.cantidad).where(tabla.c.isla_id == isla_id))
+
 publico = APIRouter()
 api = APIRouter(prefix="/api/dashboard-dia")
 
@@ -25,6 +50,31 @@ def pagina(request: Request):
     if not request.session.get("auth"):
         return RedirectResponse("/login")
     return FileResponse(BASE_DIR / "static" / "dashboard_dia.html")
+
+@api.get("/objetivos/{proyecto}")
+def consultar_objetivos(proyecto: str, request: Request, fecha: date, db: Session = Depends(get_db)):
+    login(request)
+    proyecto = proyecto.upper()
+    if proyecto not in LEGACY: raise HTTPException(404, "Proyecto inválido")
+    islas = db.scalars(select(Isla).where(Isla.activa).order_by(Isla.id)).all()
+    return [{"isla_id": i.id, "isla": i.nombre,
+             "cantidad": objetivo_en_fecha(db, proyecto, i.id, fecha)} for i in islas]
+
+@api.put("/objetivos/{proyecto}")
+def guardar_objetivo(proyecto: str, datos: ObjetivoNuevo, request: Request, db: Session = Depends(get_db)):
+    login(request)
+    proyecto = proyecto.upper()
+    if proyecto not in LEGACY: raise HTTPException(404, "Proyecto inválido")
+    isla = db.get(Isla, datos.isla_id)
+    if not isla or not isla.activa: raise HTTPException(404, "Isla inválida")
+    if not 1 <= datos.cantidad <= 2147483647: raise HTTPException(400, "Objetivo inválido")
+    tabla = ObjetivoDiario.__table__
+    q = pg_insert(tabla).values(proyecto=proyecto, isla_id=datos.isla_id,
+                                fecha=datos.fecha, cantidad=datos.cantidad)
+    db.execute(q.on_conflict_do_update(index_elements=[tabla.c.proyecto, tabla.c.isla_id, tabla.c.fecha],
+                                        set_={"cantidad": datos.cantidad}))
+    db.commit()
+    return {"proyecto": proyecto, "fecha": datos.fecha, "isla_id": datos.isla_id, "cantidad": datos.cantidad}
 
 @api.get("")
 def datos(request: Request, fecha: date | None = None, db: Session = Depends(get_db)):
@@ -40,10 +90,7 @@ def datos(request: Request, fecha: date | None = None, db: Session = Depends(get
     ]
     proyectos = []
     for nombre, Estado, Objetivo, RegistroModelo, DefectoModelo, enlace in configuraciones:
-        if isinstance(Objetivo, Table):
-            objetivos = {int(i): int(c) for i, c in db.execute(select(Objetivo.c.isla_id, Objetivo.c.cantidad)).all()}
-        else:
-            objetivos = {o.isla_id: o.cantidad for o in db.scalars(select(Objetivo))}
+        objetivos = {i.id: objetivo_en_fecha(db, nombre, i.id, fecha) for i in islas}
         ultimos = {}
         estados = db.scalars(
             select(Estado).where(Estado.creado_en >= inicio, Estado.creado_en < fin)

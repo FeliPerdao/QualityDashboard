@@ -285,12 +285,49 @@
                     }
                 }
 
+
+                  // Copia el resumen y los graficos de produccion al portapapeles.
+                  async function copiarCorreoCierre() {
+                      const fecha = $("fecha").value.split("-").reverse().join("/");
+                      const orden = ["KP1", "X6S", "P21"];
+                      const escCorreo = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                      const secciones = [];
+                      const texto = [`Cierre de turno - LPBS - ${fecha}`];
+                      for (const nombre of orden) {
+                          const idx = proyectosActuales.findIndex(p => p.proyecto.toUpperCase() === nombre);
+                          if (idx < 0) continue;
+                          const filas = proyectosActuales[idx].islas || [];
+                          const producidas = filas.reduce((s,r) => s + totalLiberado(r), 0);
+                          const modos = new Map();
+                          for (const r of filas) for (const [modo,n] of Object.entries(r.defectos || {})) modos.set(modo,(modos.get(modo)||0)+cantidad(n));
+                          const rechazos = [...modos.values()].reduce((a,b)=>a+b,0);
+                          const top = [...modos.entries()].filter(([m,n])=>n>0 && m.trim().toLowerCase()!=="otros").sort((a,b)=>b[1]-a[1])[0];
+                          const pct = producidas ? (rechazos*100/producidas).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%' : 'N/D';
+                          const offender = top ? top[0] : 'Sin defectos registrados';
+                          const canvas = $("proyectos").querySelectorAll('section.card')[idx]?.querySelector('canvas');
+                          const imagen = canvas ? canvas.toDataURL('image/png') : '';
+                          texto.push('', `${nombre}:`, `${fmt(producidas)} fundas producidas`, `${fmt(rechazos)} rechazos (${pct})`, `Top offender: ${offender}`);
+                          secciones.push(`<p><strong>${nombre}:</strong><br>${fmt(producidas)} fundas producidas<br>${fmt(rechazos)} rechazos (${pct})<br>Top offender: ${escCorreo(offender)}</p>${imagen ? `<p><img src="${imagen}" width="720" alt="Cantidad de fundas por isla - ${nombre}"></p>` : ''}`);
+                      }
+                      const html = `<html><body><p><strong>Cierre de turno - LPBS - ${fecha}</strong></p>${secciones.join('')}</body></html>`;
+                      if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('El navegador no permite copiar HTML e imagenes. Usá Chrome o Edge con HTTPS.');
+                      await navigator.clipboard.write([new ClipboardItem({
+                          'text/html': new Blob([html],{type:'text/html'}),
+                          'text/plain': new Blob([texto.join('\n')],{type:'text/plain'})
+                      })]);
+                  }
+
                 function imprimirDashboard() {
                     if (!cargado || graficos.length !== 6) {
                         $("estado").textContent =
                             "Consultá un día antes de imprimir.";
                         return;
                     }
+                      copiarCorreoCierre().then(() => {
+                          $("estado").textContent = "Correo copiado. Pegalo en Outlook con Ctrl+V.";
+                      }).catch(e => {
+                          $("estado").textContent = "Impresion disponible, pero no se pudo copiar el correo: " + e.message;
+                      });
                     const w = window.open("", "_blank");
                     if (!w) {
                         $("estado").textContent =

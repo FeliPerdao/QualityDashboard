@@ -180,11 +180,34 @@ $('aplicarPegado').addEventListener('click',()=>{
 });
 $('limpiarPegado').addEventListener('click',()=>{$('pegarScrap').value='';$('resultadoPegado').textContent='';});
 
+function copiarCorreoScrap(){
+ const fecha=$('dia').value;
+ const [anio,mes,dia]=fecha.split('-');
+ const fechaTexto=`${dia}/${mes}/${anio}`;
+ const mesTexto=new Date(Number(anio),Number(mes)-1,1).toLocaleDateString('es-AR',{month:'long',year:'numeric'});
+ const escapeHtml=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const suma=obj=>Object.values(obj||{}).reduce((a,b)=>a+Number(b||0),0);
+ const totalDia=suma(datos.valores.proyecto),totalMes=suma(datos.mes.proyecto);
+ const ranking=obj=>Object.entries(obj||{}).map(([nombre,importe])=>[nombre,Number(importe||0)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+ const diaMotivos=ranking(datos.valores.motivo),mesMotivos=ranking(datos.mes.motivo);
+ const topDia=diaMotivos[0],topMes=mesMotivos.slice(0,5);
+ const porcentaje=(v,total)=>total>0?(100*v/total).toLocaleString('es-AR',{maximumFractionDigits:1})+'%':'0%';
+ const texto=[`Indicadores diarios de Scrap - ${fechaTexto}`,'','Siguen abajo los indicadores de scrap:','','Highlights del día',`Scrap total: ${money(totalDia)}`,`Objetivo diario: ${Number(datos.meta_dia||0)>0?money(datos.meta_dia):'Sin objetivo configurado'}`,`Top offender del día: ${topDia?topDia[0]+' ('+money(topDia[1])+')':'Sin registros'}`,'',`Highlights del mes - ${mesTexto}`,`Scrap acumulado: ${money(totalMes)}`,`Objetivo mensual: ${Number(datos.meta_mes||0)>0?money(datos.meta_mes):'Sin objetivo configurado'}`,'',`Top offenders - ${mesTexto}`,...(topMes.length?topMes.map(([n,v],i)=>`${i+1}. ${n}: ${money(v)} (${porcentaje(v,totalMes)})`):['Sin registros'])].join('\n');
+ const filas=topMes.map(([n,v],i)=>`<li>${escapeHtml(n)}: <strong>${escapeHtml(money(v))}</strong> (${porcentaje(v,totalMes)})</li>`).join('');
+ const imagen=id=>{const c=$(id)?.querySelector('canvas');if(!c)return '';try{return `<p><img alt="Gráfico de scrap" src="${c.toDataURL('image/png')}" width="650"></p>`}catch(e){return ''}};
+ const html=`<html><body style="font-family:Arial,sans-serif;font-size:14px;color:#172334"><p>Siguen abajo los indicadores de scrap:</p><h3>Highlights del día - ${escapeHtml(fechaTexto)}</h3><p><b>Scrap total:</b> ${escapeHtml(money(totalDia))}<br><b>Objetivo diario:</b> ${Number(datos.meta_dia||0)>0?escapeHtml(money(datos.meta_dia)):'Sin objetivo configurado'}<br><b>Top offender del día:</b> ${topDia?escapeHtml(topDia[0])+' ('+escapeHtml(money(topDia[1]))+')':'Sin registros'}</p>${imagen('graficosDia')}<h3>Highlights del mes - ${escapeHtml(mesTexto)}</h3><p><b>Scrap acumulado:</b> ${escapeHtml(money(totalMes))}<br><b>Objetivo mensual:</b> ${Number(datos.meta_mes||0)>0?escapeHtml(money(datos.meta_mes)):'Sin objetivo configurado'}</p><h3>Top offenders - ${escapeHtml(mesTexto)}</h3><ol>${filas||'<li>Sin registros</li>'}</ol>${imagen('graficosMes')}</body></html>`;
+ if(navigator.clipboard?.write && window.ClipboardItem){
+  return navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([texto],{type:'text/plain'})})]);
+ }
+ if(navigator.clipboard?.writeText)return navigator.clipboard.writeText(texto);
+ return Promise.reject(new Error('Portapapeles no disponible; usá Chrome o Edge en HTTPS.'));
+}
 function imprimirInforme(){
  if(!datos){$('estado').textContent='Primero consultá un día para imprimir.';return;}
  if(dirty && !confirm('Hay cambios sin guardar. El informe mostrará solamente los datos guardados. ¿Continuar?'))return;
  const w=window.open('','_blank');
  if(!w){$('estado').textContent='El navegador bloqueó la ventana de impresión. Permití ventanas emergentes.';return;}
+ copiarCorreoScrap().then(()=>{$('estado').textContent='Correo SCRAP copiado. Pegalo con Ctrl+V en Outlook.';}).catch(e=>{$('estado').textContent='Impresión disponible, pero no se pudo copiar: '+e.message;});
  const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const fecha=$('dia').value;
  const f=fecha.split('-');const fechaTexto=f.length===3?`${f[2]}/${f[1]}/${f[0]}`:fecha;

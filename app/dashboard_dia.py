@@ -67,8 +67,8 @@ def datos(request: Request, fecha: date | None = None, db: Session = Depends(get
         for isla in islas:
             estado = ultimos.get(isla.id)
             objetivo = objetivos.get(isla.id)
-            liberadas = estado.liberadas_hoy if estado else None
-            porcentaje = round(liberadas * 100 / objetivo, 2) if estado and objetivo else None
+            liberadas = max(0, estado.liberadas_hoy - estado.terminadas_dia_anterior) if estado else None
+            porcentaje = round(estado.liberadas_hoy * 100 / objetivo, 2) if estado and objetivo else None
             filas.append({
                 "isla_id": isla.id, "isla": isla.nombre,
                 "liberadas": liberadas, "terminadas_dia_anterior": estado.terminadas_dia_anterior if estado else 0, "pendientes_inspeccion": estado.pendientes_inspeccion if estado else None,

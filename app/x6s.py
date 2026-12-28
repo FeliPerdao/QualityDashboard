@@ -69,7 +69,6 @@ class EstadoFundasIn(BaseModel):
     isla_id: int
     comentario: str | None = None
     liberadas_hoy: int
-    terminadas_dia_anterior: int = 0
     pendientes_inspeccion: int
     en_retrabajo: int
 
@@ -169,7 +168,7 @@ def pagina(request: Request):
 
 @api.post("/estado-fundas", status_code=201)
 def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
-    cantidades = (datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo, datos.terminadas_dia_anterior)
+    cantidades = (datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo)
     if any(n < 0 or n > 2147483647 for n in cantidades):
         raise HTTPException(400, "Las cantidades deben ser enteros entre 0 y 2147483647")
     isla = db.get(Isla, datos.isla_id)
@@ -178,10 +177,18 @@ def guardar_estado_fundas(datos: EstadoFundasIn, db: Session = Depends(get_db)):
     comentario = (datos.comentario or "").strip()
     if len(comentario) > 1000:
         raise HTTPException(400, "El comentario no puede superar 1000 caracteres")
+    # Último registro de inspección de esta isla en una fecha anterior.
+    inicio_hoy = datetime.combine(ahora().date(), datetime.min.time())
+    anterior = db.scalars(select(X6SEstadoFundas).where(
+        X6SEstadoFundas.isla_id == datos.isla_id,
+        X6SEstadoFundas.creado_en < inicio_hoy
+    ).order_by(X6SEstadoFundas.creado_en.desc(), X6SEstadoFundas.id.desc()).limit(1)).first()
+    pendientes_previos = max(0, anterior.pendientes_inspeccion) if anterior else 0
+    anteriores_liberadas = min(datos.liberadas_hoy, pendientes_previos)
     registro = X6SEstadoFundas(
         isla_id=datos.isla_id,
         comentario=comentario or None,
-        liberadas_hoy=datos.liberadas_hoy, terminadas_dia_anterior=datos.terminadas_dia_anterior,
+        liberadas_hoy=datos.liberadas_hoy, terminadas_dia_anterior=anteriores_liberadas,
         pendientes_inspeccion=datos.pendientes_inspeccion,
         en_retrabajo=datos.en_retrabajo,
     )

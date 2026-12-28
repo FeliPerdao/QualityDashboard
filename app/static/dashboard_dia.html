@@ -137,7 +137,7 @@
                     const maximo=Math.max(1,...filas.filter(valido).map(r=>
                         Math.max(cantidad(r.objetivo),totalLiberado(r)) + cantidad(r.pendientes_inspeccion)+cantidad(r.en_retrabajo)));
                     return new Chart(canvas, {type:"bar",data:{labels:filas.map(r=>r.isla),datasets:[
-                        {label:"Terminadas de ayer",data:datos(r=>Math.min(cantidad(r.terminadas_dia_anterior),cantidad(r.objetivo))),backgroundColor:"#14532d",stack:"estado"},
+                        {label:"Liberadas de pendientes previos",data:datos(r=>Math.min(cantidad(r.terminadas_dia_anterior),cantidad(r.objetivo))),backgroundColor:"#14532d",stack:"estado"},
                         {label:"Terminadas hoy",data:datos(r=>Math.min(cantidad(r.liberadas),Math.max(0,cantidad(r.objetivo)-cantidad(r.terminadas_dia_anterior)))),backgroundColor:"#198754",stack:"estado"},
                         {label:"Excedentes",data:datos(r=>Math.max(0,totalLiberado(r)-cantidad(r.objetivo))),backgroundColor:"#0dcaf0",stack:"estado"},
                         {label:"Por escanear / inspeccionar",data:datos(r=>cantidad(r.pendientes_inspeccion)),backgroundColor:"#ffc107",stack:"estado"},
@@ -386,7 +386,7 @@
                             const resumen = `<div class="resumen">
                                 <div class="metrica"><span>Objetivo</span><b>${num(objetivo)}</b><small>${num(objetivo/factor)} carsets objetivo</small></div>
                                 <div class="metrica"><span>Fundas producidas</span><b>${num(producido)}</b><small>${num(producido/factor)} carsets producidos</small></div>
-                                <div class="metrica"><span>Fundas liberadas de ayer</span><b>${num(anterior)}</b></div>
+                                <div class="metrica"><span>Fundas liberadas de pendientes previos</span><b>${num(anterior)}</b></div>
                                 <div class="metrica"><span>Cumplimiento del objetivo</span><b class="${completo ? "ok" : "mal"}">${cumplimiento}</b></div>
                                 <div class="metrica"><span>Fundas por escanear</span><b>${num(porEscanear)}</b></div>
                                 <div class="metrica"><span>Fundas en retrabajo</span><b>${num(retrabajo)}</b></div>

@@ -107,10 +107,6 @@
               <input class="form-control" type="number" id="estadoLiberadas" min="0" max="2147483647" step="1" required>
             </div>
             <div class="col-md-4">
-              <label class="form-label" for="estadoAnterior">Fundas terminadas del día anterior</label>
-              <input class="form-control" type="number" id="estadoAnterior" min="0" max="2147483647" step="1" required>
-            </div>
-            <div class="col-md-4">
               <label class="form-label" for="estadoPendientes">Fundas pendientes de inspeccionar</label>
               <input class="form-control" type="number" id="estadoPendientes" min="0" max="2147483647" step="1" required>
             </div>
@@ -389,7 +385,7 @@ if (!("documentPictureInPicture" in window)) $("flotante").hidden = true;
       mensaje.textContent = "Primero seleccioná la isla en el panel de registro.";
       return;
     }
-    const campos = ["estadoLiberadas", "estadoAnterior", "estadoPendientes", "estadoRetrabajo"]
+    const campos = ["estadoLiberadas", "estadoPendientes", "estadoRetrabajo"]
       .map(id => document.getElementById(id));
     const valores = campos.map(c => Number(c.value));
     if (!form.reportValidity() || valores.some(n => !Number.isSafeInteger(n) || n < 0 || n > 2147483647)) {
@@ -406,9 +402,8 @@ if (!("documentPictureInPicture" in window)) $("flotante").hidden = true;
           isla_id: Number(islaSeleccionada.value),
           comentario: document.getElementById("estadoComentario").value.trim(),
           liberadas_hoy: valores[0],
-          terminadas_dia_anterior: valores[1],
-          pendientes_inspeccion: valores[2],
-          en_retrabajo: valores[3],
+          pendientes_inspeccion: valores[1],
+          en_retrabajo: valores[2],
         }),
       });
       if (!respuesta.ok) {

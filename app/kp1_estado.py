@@ -30,7 +30,6 @@ class KP1Objetivo(Base):
 class EstadoIn(BaseModel):
     isla_id: int
     liberadas_hoy: int
-    terminadas_dia_anterior: int = 0
     pendientes_inspeccion: int
     en_retrabajo: int
     comentario: str | None = None
@@ -56,13 +55,21 @@ def guardar_estado(datos: EstadoIn, db: Session = Depends(get_db)):
     isla=db.get(Isla, datos.isla_id)
     if not isla or not isla.activa:
         raise HTTPException(400, "Isla inválida")
-    cantidades=(datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo, datos.terminadas_dia_anterior)
+    cantidades=(datos.liberadas_hoy, datos.pendientes_inspeccion, datos.en_retrabajo)
     if any(v<0 or v>2147483647 for v in cantidades):
         raise HTTPException(400, "Ingresá cantidades enteras no negativas")
     comentario=(datos.comentario or "").strip()
     if len(comentario)>1000:
         raise HTTPException(400, "Comentario demasiado largo")
-    r=KP1EstadoFundas(isla_id=datos.isla_id,liberadas_hoy=datos.liberadas_hoy, terminadas_dia_anterior=datos.terminadas_dia_anterior,
+    # Último registro de inspección de esta isla en una fecha anterior.
+    inicio_hoy = datetime.combine(ahora().date(), datetime.min.time())
+    anterior = db.scalars(select(KP1EstadoFundas).where(
+        KP1EstadoFundas.isla_id == datos.isla_id,
+        KP1EstadoFundas.creado_en < inicio_hoy
+    ).order_by(KP1EstadoFundas.creado_en.desc(), KP1EstadoFundas.id.desc()).limit(1)).first()
+    pendientes_previos = max(0, anterior.pendientes_inspeccion) if anterior else 0
+    anteriores_liberadas = min(datos.liberadas_hoy, pendientes_previos)
+    r=KP1EstadoFundas(isla_id=datos.isla_id,liberadas_hoy=datos.liberadas_hoy, terminadas_dia_anterior=anteriores_liberadas,
         pendientes_inspeccion=datos.pendientes_inspeccion,en_retrabajo=datos.en_retrabajo,
         comentario=comentario or None)
     db.add(r);db.commit();db.refresh(r)
